@@ -122,8 +122,12 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
   Future<void> _runPing({bool fromPreview = false}) async {
     if (_pinging) return;
     final backend = _backend ?? BackendScope.of(context);
-    if (!backend.available) return;
+    if (!backend.available) {
+      setState(() => _notice = AppLocalizations.of(context).nodeNotRunning);
+      return;
+    }
     setState(() {
+      _notice = '';
       _pinging = true;
       _ping = null;
     });
@@ -192,7 +196,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
     }
   }
 
-  Future<void> _addScanned(int port) async {
+  Future<void> _addService([int? port]) async {
     final store = ServicesScope.of(context);
     final service = await showServiceSheet(
       context,
@@ -218,6 +222,11 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
       title: node.name,
       subtitle: '${node.os} · ${node.online ? l10n.online : l10n.offline}',
       onBack: widget.onBack,
+      trailing: IconButton(
+        onPressed: () => unawaited(_addService()),
+        tooltip: l10n.addService,
+        icon: const GlyphIcon(Glyphs2.plus),
+      ),
       children: [
         Focus(focusNode: _focus, child: const SizedBox.shrink()),
         Wrap(
@@ -230,7 +239,6 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
               selected: true,
               onPressed: widget.onOpenSsh,
             ),
-            ActionPill(label: l10n.web, glyph: Glyphs2.globe, onPressed: () {}),
             ActionPill(
               label: l10n.ping,
               glyph: Glyphs2.ping,
@@ -286,7 +294,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
                 scanning: _scanning,
                 ports: _ports,
                 error: _scanError,
-                onAdd: (port) => unawaited(_addScanned(port)),
+                onAdd: (port) => unawaited(_addService(port)),
               ),
             ),
           ),
@@ -355,10 +363,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
                   : Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: [
-                        for (final tag in node.tags)
-                          Chip(label: tag, onPressed: () {}),
-                      ],
+                      children: [for (final tag in node.tags) Chip(label: tag)],
                     ),
             ),
             if (node.expiryAt case final expiry?)

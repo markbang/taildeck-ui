@@ -53,6 +53,8 @@ class _TaildeckShellState extends State<TaildeckShell>
 
   int _tab = (int.tryParse(previewParam('tab') ?? '') ?? 0).clamp(0, _tabs - 1);
   NodeItem? _node;
+  bool _liveNode = false;
+  HerdrController? _alertHerdr;
 
   /// The node page opened from a saved ping: it pings on open.
   bool _pingOnOpen = false;
@@ -120,7 +122,10 @@ class _TaildeckShellState extends State<TaildeckShell>
     for (final node in nodes) {
       if (name == '*' || node.name == name) {
         debugPrint('taildeck preview: node=${node.name}');
-        setState(() => _node = node);
+        setState(() {
+          _node = node;
+          _liveNode = backend.nodes.any((item) => identical(item, node));
+        });
         return;
       }
     }
@@ -164,8 +169,13 @@ class _TaildeckShellState extends State<TaildeckShell>
     super.didChangeDependencies();
     final alerts = BackendScope.of(context).notifications;
     if (!identical(alerts, _alerts)) {
-      _alerts?.removeListener(_openTappedPane);
-      _alerts = alerts..addListener(_openTappedPane);
+      _alerts?.removeListener(_scheduleTappedPane);
+      _alerts = alerts..addListener(_scheduleTappedPane);
+    }
+    final herdr = BackendScope.of(context).herdr;
+    if (!identical(herdr, _alertHerdr)) {
+      _alertHerdr?.removeListener(_scheduleTappedPane);
+      _alertHerdr = herdr?..addListener(_scheduleTappedPane);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _openTappedPane();
@@ -184,7 +194,8 @@ class _TaildeckShellState extends State<TaildeckShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _demoHerdr?.removeListener(_onDemoHerdr);
-    _alerts?.removeListener(_openTappedPane);
+    _alerts?.removeListener(_scheduleTappedPane);
+    _alertHerdr?.removeListener(_scheduleTappedPane);
     _terminals
       ..removeListener(_onTerminalsChanged)
       ..dispose();
@@ -193,16 +204,37 @@ class _TaildeckShellState extends State<TaildeckShell>
 
   /// A notification tap names a pane; its chat opens, or the Agents tab does
   /// when that pane is gone.
+  void _scheduleTappedPane() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openTappedPane());
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _openTappedPane() {
-    final pane = _alerts?.takePendingPane();
-    if (pane == null || !mounted) return;
+    if (!mounted || _alerts?.pendingPane == null) return;
     final backend = BackendScope.of(context);
-    if (!_previewShell && backend.available && !backend.signedIn) return;
+    if (backend.available && !_previewShell) {
+      if (!backend.sessionKnown) return;
+      if (!backend.showShell) {
+        _alerts?.clearPendingPane();
+        return;
+      }
+      if (!backend.tailnetReady) return;
+    }
     final herdr = backend.herdr;
+    if (herdr != null &&
+        backend.herdrTarget.node.isNotEmpty &&
+        (herdr.waking ||
+            backend.herdrWaking ||
+            herdr.link == HerdrLink.connecting ||
+            (herdr.ready && !herdr.agentsLoaded && !herdr.agentsLoadFailed))) {
+      return;
+    }
+    final pane = _alerts?.takePendingPane();
+    if (pane == null) return;
     final agent = herdr?.agents
         .where((item) => item.paneId == pane)
         .firstOrNull;
-    if (herdr == null || agent == null) {
+    if (herdr == null || !herdr.ready || agent == null) {
       _toPage(2);
       return;
     }
@@ -345,6 +377,8 @@ class _TaildeckShellState extends State<TaildeckShell>
       case TapPlan.ping:
         setState(() {
           _node = node;
+          _liveNode = BackendScope.of(context).nodes
+              .any((item) => identical(item, node));
           _pingOnOpen = true;
         });
       case TapPlan.dial:
@@ -355,6 +389,8 @@ class _TaildeckShellState extends State<TaildeckShell>
 
   void _openMenu(NodeItem node) => setState(() {
     _node = node;
+    _liveNode = BackendScope.of(context).nodes
+        .any((item) => identical(item, node));
     _pingOnOpen = false;
   });
 
@@ -502,6 +538,7 @@ class _TaildeckShellState extends State<TaildeckShell>
   void _signOut() {
     // A settings page open over the shell goes with the session.
     Navigator.of(context).popUntil((route) => route.isFirst);
+    _alerts?.clearPendingPane();
     unawaited(BackendScope.of(context).signOut());
     final terminals = _terminals.all.toList();
     setState(() {
@@ -780,8 +817,23 @@ class _TaildeckShellState extends State<TaildeckShell>
           onSignOut: _signOut,
         );
       default:
-        final node = _node;
+        final selected = _node;
+        final backend = BackendScope.of(context);
+        final node = selected == null || !_liveNode
+            ? selected
+            : backend.tailnetReady
+            ? backend.nodes
+                  .where((item) => deviceKey(item) == deviceKey(selected))
+                  .firstOrNull
+            : null;
         if (node == null) {
+          if (selected != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && identical(_node, selected)) {
+                setState(() => _node = null);
+              }
+            });
+          }
           return NodesPage(
             onOpenNode: _tapNode,
             onNodeActions: _openMenu,
@@ -859,6 +911,7 @@ class _StatusLive extends StatefulWidget {
 
 class _StatusLiveState extends State<_StatusLive> {
   BackendState? _state;
+  bool _ready = false;
   Map<String, bool> _online = const {};
   String _message = '';
 
@@ -869,16 +922,23 @@ class _StatusLiveState extends State<_StatusLive> {
     final found = <String>[];
     if (backend.available) {
       final state = backend.state;
-      if (_state != null && state != _state) {
-        found.add(switch (state) {
-          BackendState.running => l10n.a11yTailnetConnected,
-          BackendState.stopped || BackendState.error => l10n.a11yTailnetOffline,
-          BackendState.starting ||
-          BackendState.needsLogin => l10n.a11yTailnetStarting,
-          BackendState.unavailable => '',
-        });
+      final ready = backend.tailnetReady;
+      if (_state != null && (ready != _ready || (!ready && state != _state))) {
+        found.add(
+          ready
+              ? l10n.a11yTailnetConnected
+              : switch (state) {
+                  BackendState.running => l10n.a11yTailnetStarting,
+                  BackendState.stopped ||
+                  BackendState.error => l10n.a11yTailnetOffline,
+                  BackendState.starting ||
+                  BackendState.needsLogin => l10n.a11yTailnetStarting,
+                  BackendState.unavailable => '',
+                },
+        );
       }
       _state = state;
+      _ready = ready;
       final online = {for (final node in backend.nodes) node.name: node.online};
       for (final node in online.entries) {
         final was = _online[node.key];

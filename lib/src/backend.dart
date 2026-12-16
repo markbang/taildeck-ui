@@ -22,6 +22,14 @@ import 'terminal_gestures.dart';
 import 'terminal_keys.dart';
 import 'terminal_snippets.dart';
 
+typedef HerdrTarget = ({
+  String node,
+  String user,
+  int port,
+  String auth,
+  String identity,
+});
+
 enum BackendState { unavailable, stopped, starting, needsLogin, running, error }
 
 /// Whether Android's foreground service should hold the process: from the
@@ -151,7 +159,13 @@ class TaildeckBackend extends ChangeNotifier {
   Map<String, int> _sshPorts = const {};
   Map<String, SavedConnection> _connections = const {};
   bool _foreground = true;
-  bool _refreshing = false;
+  HerdrTarget? _lastAttempt;
+  Future<void>? _refreshing;
+  int _nodeGeneration = 0;
+  bool _retrying = false;
+  bool _statusFailed = false;
+  Timer? _slowTimer;
+  bool _slow = false;
   bool _netmapSeen = false;
   bool _selfIpSeen = false;
   bool _netmapGapLogged = false;
@@ -181,8 +195,15 @@ class TaildeckBackend extends ChangeNotifier {
           _state != BackendState.error &&
           _state != BackendState.needsLogin);
 
-  /// The signals behind [tailnetReady]: the backend state, a status built from
-  /// a netmap, and that netmap giving this node a tailnet address.
+  bool get approvalPending => _rawState == 'NeedsMachineAuth';
+  bool get nodeStopped => _rawState == 'Stopped';
+  bool get statusFailed => _statusFailed;
+  bool get slow => _slow;
+  bool get retrying => _retrying;
+  bool get tailnetPending =>
+      tailnetStarting || (available && _state == BackendState.error);
+
+  /// The current snapshot, independent of the first-ready timing metrics.
   ({bool running, bool netmap, bool selfIp}) get tailnetSignals => (
     running: _state == BackendState.running,
     netmap: _netmapSeen,
@@ -196,7 +217,12 @@ class TaildeckBackend extends ChangeNotifier {
   /// an empty peer table.
   bool get tailnetReady {
     final signals = tailnetSignals;
-    if (!signals.netmap || !signals.selfIp) return false;
+    if (approvalPending ||
+        _statusFailed ||
+        !signals.netmap ||
+        !signals.selfIp) {
+      return false;
+    }
     return switch (_state) {
       BackendState.stopped ||
       BackendState.unavailable ||
@@ -331,8 +357,9 @@ class TaildeckBackend extends ChangeNotifier {
   }
 
   /// What the Agents page prefills the connection form with.
-  ({String node, String user, int port, String auth, String identity})
-  get herdrTarget => (
+  HerdrTarget get herdrAttempt => _lastAttempt ?? herdrTarget;
+
+  HerdrTarget get herdrTarget => (
     node: _herdrNode,
     user: _herdrUser,
     port: _herdrPort,
@@ -444,21 +471,42 @@ class TaildeckBackend extends ChangeNotifier {
     await _start('');
   }
 
-  Future<void> refresh() async {
-    final bridge = _bridge;
-    if (bridge == null || !_started) return;
-    if (_refreshing) return;
-    _refreshing = true;
+  Future<void> refresh() {
+    if (!_started) return Future<void>.value();
+    return _refreshing ??= _readStatus(_nodeGeneration);
+  }
+
+  Future<void> _readStatus(int generation) async {
     try {
-      final status = await bridge.status();
-      if (!_started) return;
+      final status = await _bridge!.status();
+      if (generation != _nodeGeneration) return;
+      if (_statusFailed) _error = '';
+      _statusFailed = false;
       _applyStatus(status);
     } on BridgeException catch (error) {
-      // Keep the last known state: a status timeout must not sign the user out.
+      if (generation != _nodeGeneration) return;
+      _statusFailed = true;
       _error = error.message;
       notifyListeners();
     } finally {
-      _refreshing = false;
+      if (generation == _nodeGeneration) _refreshing = null;
+    }
+  }
+
+  Future<void> retryTailnet() async {
+    if (_retrying || !available) return;
+    _retrying = true;
+    notifyListeners();
+    try {
+      if (nodeStopped || _state == BackendState.error) {
+        if (_started) await _stopNode();
+        if (_hasPersistedLogin) await _start('');
+      } else {
+        await refresh();
+      }
+    } finally {
+      _retrying = false;
+      notifyListeners();
     }
   }
 
@@ -703,6 +751,13 @@ class TaildeckBackend extends ChangeNotifier {
     if (!tailnetReady) {
       throw const BridgeException('the tailnet node is not running');
     }
+    _lastAttempt = (
+      node: node,
+      user: user,
+      port: port,
+      auth: auth,
+      identity: identityId,
+    );
     var keyPath = '';
     var passphrase = '';
     if (auth == 'key') {
@@ -730,13 +785,15 @@ class TaildeckBackend extends ChangeNotifier {
     }
   }
 
-  /// The user's Retry: one more dial of the saved herdr target after a
-  /// failure, with the same loading and error states as launch.
+  /// Retry the failed attempt, not an earlier successful target.
   Future<void> retryHerdr() async {
-    if (_herdrNode.isEmpty || !tailnetReady) return;
+    final target = herdrAttempt;
+    if (target.node.isEmpty || !tailnetReady || target.auth == 'password') {
+      return;
+    }
     _herdrWakePending = false;
     _herdrAutoTried = true;
-    await _connectHerdrStartup();
+    await _connectHerdrStartup(target);
   }
 
   /// The Agents tab opened: dial the saved target once when nothing is live.
@@ -935,9 +992,9 @@ class TaildeckBackend extends ChangeNotifier {
     if (_snippetsSignature(next) == _snippetsSignature(_terminalSnippets)) {
       return;
     }
+    await _persist(snippets: next);
     _terminalSnippets = next;
     notifyListeners();
-    await _persist();
   }
 
   static String _snippetsSignature(List<TerminalSnippet> snippets) => [
@@ -949,9 +1006,9 @@ class TaildeckBackend extends ChangeNotifier {
   Future<void> setTerminalKeyPages(List<List<String>> pages) async {
     final next = parseTerminalKeyPages(pages);
     if (_pagesSignature(next) == _pagesSignature(_terminalKeyPages)) return;
+    await _persist(keyPages: next);
     _terminalKeyPages = next;
     notifyListeners();
-    await _persist();
   }
 
   static String _pagesSignature(List<List<String>>? pages) =>
@@ -993,6 +1050,7 @@ class TaildeckBackend extends ChangeNotifier {
     _tailnet = '';
     _resetNetstate();
     _herdrAutoTried = false;
+    _lastAttempt = null;
     _herdrWakePending = false;
     unawaited(_herdr?.disconnect() ?? Future<void>.value());
     _hasPersistedLogin = false;
@@ -1011,6 +1069,8 @@ class TaildeckBackend extends ChangeNotifier {
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
+    _nodeGeneration++;
     _refreshTimer?.cancel();
     _events?.cancel();
     final bridge = _bridge;
@@ -1036,6 +1096,9 @@ class TaildeckBackend extends ChangeNotifier {
     final storage = _storage;
     if (bridge == null || storage == null) return;
     _resetNetstate();
+    _rawState = 'Starting';
+    _state = BackendState.starting;
+    _watchSlowStart();
     _nodeClock
       ..reset()
       ..start();
@@ -1072,6 +1135,8 @@ class TaildeckBackend extends ChangeNotifier {
   }
 
   Future<void> _stopNode() async {
+    _nodeGeneration++;
+    _refreshing = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
     final bridge = _bridge;
@@ -1130,8 +1195,9 @@ class TaildeckBackend extends ChangeNotifier {
     if (url.isNotEmpty) _authUrl = url;
     // A status without a netmap carries the OS hostname, no address and no
     // peers; pages keep waiting instead of drawing that as the node.
-    if (_statusHasNetmap(status)) {
-      _netmapSeen = true;
+    _netmapSeen = _statusHasNetmap(status);
+    _selfIpSeen = false;
+    if (_netmapSeen) {
       _netmapAt ??= _nodeClock.elapsed;
       _tailnet = status['tailnet'] as String? ?? _tailnet;
       final self = status['self'];
@@ -1151,6 +1217,7 @@ class TaildeckBackend extends ChangeNotifier {
     } else {
       _logNetmapGap();
     }
+    _watchSlowStart();
     // herdr needs the peer table, which only a netmap status brings.
     if (tailnetReady) {
       _autoConnectHerdr();
@@ -1212,7 +1279,27 @@ class TaildeckBackend extends ChangeNotifier {
     );
   }
 
+  void _watchSlowStart() {
+    if (tailnetReady ||
+        approvalPending ||
+        nodeStopped ||
+        _state != BackendState.starting && _state != BackendState.running) {
+      _slowTimer?.cancel();
+      _slowTimer = null;
+      _slow = false;
+    } else {
+      _slowTimer ??= Timer(const Duration(seconds: 20), () {
+        _slow = true;
+        notifyListeners();
+      });
+    }
+  }
+
   void _resetNetstate() {
+    _slowTimer?.cancel();
+    _slowTimer = null;
+    _slow = false;
+    _statusFailed = false;
     _netstateTick = Duration.zero;
     _netmapSeen = false;
     _selfIpSeen = false;
@@ -1296,18 +1383,24 @@ class TaildeckBackend extends ChangeNotifier {
     unawaited(_connectHerdrStartup());
   }
 
-  Future<void> _connectHerdrStartup() async {
+  Future<void> _connectHerdrStartup([HerdrTarget? attempt]) async {
+    final target = attempt ?? herdrTarget;
     final herdr = _herdr;
-    if (herdr == null || _herdrWaking || !tailnetReady) return;
+    if (herdr == null ||
+        _herdrWaking ||
+        !tailnetReady ||
+        target.auth == 'password') {
+      return;
+    }
     _herdrWaking = true;
     notifyListeners();
     try {
       await connectHerdr(
-        node: _herdrNode,
-        user: _herdrUser,
-        port: _herdrPort,
-        auth: _herdrAuth,
-        identityId: _herdrIdentity.isEmpty ? builtinKeyId : _herdrIdentity,
+        node: target.node,
+        user: target.user,
+        port: target.port,
+        auth: target.auth,
+        identityId: target.identity.isEmpty ? builtinKeyId : target.identity,
       );
     } on Object {
       // The Agents page turns the failure into a sentence and offers Retry.
@@ -1317,7 +1410,30 @@ class TaildeckBackend extends ChangeNotifier {
     }
   }
 
-  Future<void> _persist({bool? signedIn}) async {
+  Future<void>? _configWrites;
+
+  Future<void> _persist({
+    bool? signedIn,
+    List<TerminalSnippet>? snippets,
+    List<List<String>>? keyPages,
+  }) {
+    final previous = _configWrites;
+    final write = previous == null
+        ? _writeConfig(signedIn, snippets, keyPages)
+        : previous.then((_) => _writeConfig(signedIn, snippets, keyPages));
+    final pending = write.catchError((Object _) {});
+    _configWrites = pending;
+    unawaited(pending.then((_) {
+      if (identical(_configWrites, pending)) _configWrites = null;
+    }));
+    return write;
+  }
+
+  Future<void> _writeConfig(
+    bool? signedIn,
+    List<TerminalSnippet>? snippets,
+    List<List<String>>? keyPages,
+  ) async {
     if (_storage == null) return;
     final persist = signedIn ?? _persistedSignIn;
     _persistedSignIn = persist;
@@ -1330,7 +1446,7 @@ class TaildeckBackend extends ChangeNotifier {
           openInApp: _openInApp,
           serviceIcons: _serviceIcons,
           terminalKeyHaptics: _terminalKeyHaptics,
-          terminalKeyPages: _terminalKeyPages,
+          terminalKeyPages: keyPages ?? _terminalKeyPages,
           terminalFontSize: _terminalFontSize,
           terminalKeyRowWithKeyboard: _terminalKeyRowWithKeyboard,
           terminalSendEnter: _terminalSendEnter,
@@ -1339,7 +1455,7 @@ class TaildeckBackend extends ChangeNotifier {
           terminalCursor: _terminalCursor,
           terminalCursorBlink: _terminalCursorBlink,
           terminalKeepAlive: _terminalKeepAlive,
-          terminalSnippets: _terminalSnippets,
+          terminalSnippets: snippets ?? _terminalSnippets,
           agentNotifications: notifications.enabled,
           herdrNode: _herdrNode,
           herdrUser: _herdrUser,
@@ -1352,6 +1468,7 @@ class TaildeckBackend extends ChangeNotifier {
         ),
       );
     } on Object catch (error) {
+      if (snippets != null || keyPages != null) rethrow;
       _error = 'Could not save config: $error';
     }
   }
@@ -1367,6 +1484,7 @@ class TaildeckBackend extends ChangeNotifier {
       _ => '$error',
     };
     _state = BackendState.error;
+    _watchSlowStart();
     _syncService();
   }
 }

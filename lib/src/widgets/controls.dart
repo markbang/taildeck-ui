@@ -150,6 +150,7 @@ class _TapFeedbackState extends State<TapFeedback> {
       label: label,
       button: true,
       enabled: enabled,
+      onTap: enabled ? widget.onTap : null,
       excludeSemantics: true,
       child: region,
     );
@@ -176,33 +177,39 @@ class LoadingButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Semantics(
-      button: true,
-      label: label,
-      value: loading ? l10n.pleaseWait : null,
-      enabled: onPressed != null && !loading,
-      excludeSemantics: true,
-      child: FilledButton(
-        onPressed: loading ? null : onPressed,
-        style: style,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 20),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (loading)
-                ActivityIndicator(size: 18, semanticLabel: l10n.pleaseWait)
-              else if (glyph != null)
-                GlyphIcon(glyph!, size: 18),
-              if (loading || glyph != null) const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final submit = loading ? null : onPressed;
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      widthFactor: 1,
+      child: Semantics(
+        button: true,
+        label: label,
+        value: loading ? l10n.pleaseWait : null,
+        enabled: submit != null,
+        onTap: submit,
+        excludeSemantics: true,
+        child: FilledButton(
+          onPressed: submit,
+          style: style ?? ButtonStyle.from(minimumSize: const Size(104, 44)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 20),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (loading)
+                  ActivityIndicator(size: 18, semanticLabel: l10n.pleaseWait)
+                else if (glyph != null)
+                  GlyphIcon(glyph!, size: 18),
+                if (loading || glyph != null) const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

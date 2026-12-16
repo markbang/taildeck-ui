@@ -549,8 +549,10 @@ class HerdrController extends ChangeNotifier {
   String _detail = '';
   String _node = '';
   List<HerdrAgent> _agents = const [];
+  bool _agentsLoaded = false;
+  bool _agentsLoadFailed = false;
+  Future<void>? _refreshInFlight;
   int _connId = 0;
-  bool _refreshing = false;
   Timer? _debounce;
   HerdrFailure _failure = HerdrFailure.none;
   bool _waking = false;
@@ -586,6 +588,9 @@ class HerdrController extends ChangeNotifier {
   List<HerdrAgent> get agents => List.unmodifiable(_agents);
   bool get available => _bridge != null;
   bool get ready => _link == HerdrLink.ready;
+  bool get agentsLoaded => _agentsLoaded;
+  bool get agentsLoadFailed => _agentsLoadFailed;
+  bool get refreshing => _refreshInFlight != null;
 
   /// Why the last queued prompt could not be sent; empty once one lands.
   String get queueError => _queueError;
@@ -610,6 +615,8 @@ class HerdrController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _resetAgentList();
+    _connId = 0;
     _node = node;
     _dials++;
     _waking = true;
@@ -638,7 +645,6 @@ class HerdrController extends ChangeNotifier {
       notifyListeners();
       return;
     } on Object catch (error) {
-      _agents = const [];
       _detail = error is TimeoutException
           ? 'connect timed out'
           : _message(error);
@@ -660,11 +666,18 @@ class HerdrController extends ChangeNotifier {
     }
   }
 
-  Future<void> disconnect() async {
+  void _resetAgentList() {
     _debounce?.cancel();
+    _refreshInFlight = null;
+    _agents = const [];
+    _agentsLoaded = false;
+    _agentsLoadFailed = false;
+  }
+
+  Future<void> disconnect() async {
+    _resetAgentList();
     _connId = 0;
     _link = HerdrLink.idle;
-    _agents = const [];
     _detail = '';
     _queues.clear();
     _flushing.clear();
@@ -679,11 +692,27 @@ class HerdrController extends ChangeNotifier {
     await _bridge?.herdrClose();
   }
 
-  /// Re-reads workspaces and agents; events only say that something moved.
-  Future<void> refresh() async {
+  /// Re-reads workspaces and agents; concurrent callers wait for the same read.
+  Future<void> refresh() {
+    final pending = _refreshInFlight;
+    if (pending != null) return pending;
     final bridge = _bridge;
-    if (bridge == null || _link != HerdrLink.ready || _refreshing) return;
-    _refreshing = true;
+    if (bridge == null || !ready) return Future<void>.value();
+    final done = Completer<void>();
+    final request = done.future;
+    _refreshInFlight = request;
+    done.complete(
+      _refresh(bridge, request).whenComplete(() {
+        if (!identical(_refreshInFlight, request)) return;
+        _refreshInFlight = null;
+        notifyListeners();
+      }),
+    );
+    if (_agentsLoadFailed) notifyListeners();
+    return request;
+  }
+
+  Future<void> _refresh(NativeBridge bridge, Future<void> request) async {
     try {
       final workspaces = <String, String>{};
       try {
@@ -697,15 +726,18 @@ class HerdrController extends ChangeNotifier {
       } on BridgeException {
         // Workspace labels are a nicety; agent.list still succeeds.
       }
+      if (!identical(_refreshInFlight, request)) return;
       final reply = await _call(bridge, 'agent.list', const {});
+      if (!identical(_refreshInFlight, request)) return;
       final before = {for (final agent in _agents) agent.paneId: agent.status};
       _agents = [
-        for (final item in reply['agents'] as List? ?? const [])
+        for (final item in reply['agents'] as List)
           if (item is Map<String, dynamic>)
             ?HerdrAgent.fromJson(item, workspaces),
       ]..sort((a, b) => a.workspace.compareTo(b.workspace));
+      _agentsLoaded = true;
+      _agentsLoadFailed = false;
       _detail = '';
-      notifyListeners();
       for (final agent in _agents) {
         final was = before[agent.paneId];
         final needsYou =
@@ -719,14 +751,13 @@ class HerdrController extends ChangeNotifier {
         }
       }
     } on Object catch (error) {
+      if (!identical(_refreshInFlight, request)) return;
       _detail = _message(error);
-      if (_link == HerdrLink.ready && _detail.contains('not connected')) {
+      _agentsLoadFailed = true;
+      if (_detail.startsWith('herdr is not connected')) {
         _connId = 0;
         _link = HerdrLink.idle;
       }
-      notifyListeners();
-    } finally {
-      _refreshing = false;
     }
   }
 
@@ -744,9 +775,8 @@ class HerdrController extends ChangeNotifier {
           () => unawaited(refresh()),
         );
       case 'closed':
-        _debounce?.cancel();
+        _resetAgentList();
         _connId = 0;
-        _agents = const [];
         _link = HerdrLink.idle;
         _failureDial = 0;
         _detail = event.reason;
@@ -1009,7 +1039,7 @@ class HerdrController extends ChangeNotifier {
   void dispose() {
     // The Go side closes the socket on td_stop / td_logout; closing it from
     // here would race the event callback teardown.
-    _debounce?.cancel();
+    _resetAgentList();
     super.dispose();
   }
 }

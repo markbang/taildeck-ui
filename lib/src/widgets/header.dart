@@ -122,7 +122,7 @@ class PageBar extends StatelessWidget {
                       ),
                       if (subtitle != null)
                         Opacity(
-                          opacity: 1 - compact,
+                          opacity: back == null ? 1 - compact : 1,
                           child: Text(
                             subtitle,
                             maxLines: 1,

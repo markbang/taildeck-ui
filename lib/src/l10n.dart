@@ -190,6 +190,9 @@ class AppLocalizations implements UiLocalizations {
   String get delete => _zh ? '删除' : 'Delete';
   String get noServicesAll =>
       _zh ? '还没有服务，点右上角 + 添加。' : 'No services yet — add one with +.';
+  String serviceLoadFailed(String error) => _zh
+      ? '无法读取服务列表：$error'
+      : 'Could not load services: $error';
   String get serviceNeedsGateway => _zh
       ? '网关未运行，无法在浏览器中打开。先登录 tailnet。'
       : 'The gateway is not running, so this cannot open in a browser. Sign in to the tailnet first.';
@@ -237,8 +240,8 @@ class AppLocalizations implements UiLocalizations {
   String get herdrDropped =>
       _zh ? 'herdr 连接已断开。' : 'The herdr connection closed.';
   String get herdrNoAgents => _zh
-      ? '这个节点上还没有代理，点右上角 + 启动一个。'
-      : 'No agents on this node yet — start one with +.';
+      ? '这个节点上还没有代理，点「新建代理」启动一个。'
+      : 'No agents on this node yet. Choose New agent to start one.';
   String get herdrNeedsBackend => _zh
       ? 'herdr 需要桌面或 Android 构建；网页预览显示的是演示数据。'
       : 'herdr needs the desktop or Android build; the web preview shows demo data.';
@@ -250,12 +253,21 @@ class AppLocalizations implements UiLocalizations {
 
   // Startup: the node comes up first, then herdr, and only a real failure is
   // reported.
+  String get settingsSaveFailed => _zh ? '设置未保存，请重试。' : 'Could not save settings. Try again.';
+  String get nodeStopped => _zh ? '节点已停止' : 'Node stopped';
+  String get nodeStartFailed => _zh ? '节点启动失败' : 'Node failed to start';
+  String get nodeStatusFailed => _zh ? '暂时无法更新节点状态' : 'Could not update node status';
+  String get nodeApproval => _zh ? '请联系管理员批准此设备。批准后会自动连接。' : 'Ask your administrator to approve this device. It will connect automatically.';
+  String get checkAgain => _zh ? '重新检查' : 'Check again';
+  String get lastKnownNodes => _zh ? '上次同步的节点' : 'Last synced nodes';
+  String get tailnetSlow => _zh ? '连接时间较长，请检查网络。' : 'Taking longer than usual. Check your network.';
   String get tailnetWaiting => _zh ? '正在连接 tailnet…' : 'Connecting to the tailnet…';
   String get tailnetWaitingBody => _zh
       ? '节点启动后会自动读取节点与应用。'
       : 'The node and its apps load as soon as it is up.';
   String herdrConnecting(String node) =>
       _zh ? '正在连接 herdr · $node' : 'Connecting to herdr · $node';
+  String get herdrAgentsLoadFailed => _zh ? '无法更新代理列表，请重试。' : 'Could not update the agent list. Try again.';
   String get herdrRetry => _zh ? '重试' : 'Retry';
   String get herdrConnectionSettings =>
       _zh ? '连接设置' : 'Connection settings';

@@ -6,7 +6,6 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../backend.dart';
 import '../data.dart';
-import '../demo/demo.dart';
 import '../l10n.dart';
 import '../glyphs.dart';
 import '../service_open.dart';
@@ -26,30 +25,21 @@ class ServicesPage extends StatefulWidget {
 
 class _ServicesPageState extends State<ServicesPage> {
   String _notice = '';
-  String _deleting = '';
+  final _deleting = <String>{};
 
-  Future<void> _addService(ServiceStore store, List<NodeItem> nodes) async {
+  Future<void> _showServiceForm(
+    ServiceStore store,
+    TaildeckBackend backend, {
+    Service? initial,
+  }) async {
+    if (_notice.isNotEmpty) setState(() => _notice = '');
     final service = await showServiceSheet(
       context,
-      nodes: nodes,
+      backend: backend,
+      initial: initial,
       onSave: store.upsert,
     );
     if (service == null || !mounted) return;
-    setState(() => _notice = AppLocalizations.of(context).serviceSaved);
-  }
-
-  Future<void> _editService(
-    ServiceStore store,
-    List<NodeItem> nodes,
-    Service service,
-  ) async {
-    final edited = await showServiceSheet(
-      context,
-      nodes: nodes,
-      initial: service,
-      onSave: store.upsert,
-    );
-    if (edited == null || !mounted) return;
     setState(() => _notice = AppLocalizations.of(context).serviceSaved);
   }
 
@@ -73,17 +63,20 @@ class _ServicesPageState extends State<ServicesPage> {
         child: Text(l10n.deleteServiceBody(service.name)),
       ),
     );
-    if (confirmed != true || !mounted) return;
-    setState(() => _deleting = service.id);
+    if (confirmed != true || !mounted || _deleting.contains(service.id)) return;
+    setState(() {
+      _notice = '';
+      _deleting.add(service.id);
+    });
     try {
       await store.remove(service.id);
       if (mounted) {
         setState(() => _notice = AppLocalizations.of(context).serviceDeleted);
       }
     } on Object catch (error) {
-      if (mounted) setState(() => _notice = '$error');
+      if (mounted) setState(() => _notice = l10n.serviceSaveFailed('$error'));
     } finally {
-      if (mounted) setState(() => _deleting = '');
+      if (mounted) setState(() => _deleting.remove(service.id));
     }
   }
 
@@ -109,16 +102,12 @@ class _ServicesPageState extends State<ServicesPage> {
     final l10n = AppLocalizations.of(context);
     final store = ServicesScope.of(context);
     final backend = BackendScope.of(context);
-    final nodes = backend.available
-        ? backend.nodes
-        : (demoData && !backend.tailnetStarting
-              ? [demoSelfNode, ...demoPeers]
-              : const <NodeItem>[]);
-    final byName = {for (final node in nodes) node.name: node};
+    final byName = {for (final node in serviceNodes(backend)) node.name: node};
+    final loadError = store.loadError;
     return PageBody(
       title: l10n.tabServices,
       trailing: IconButton(
-        onPressed: () => unawaited(_addService(store, nodes)),
+        onPressed: () => unawaited(_showServiceForm(store, backend)),
         icon: const GlyphIcon(Glyphs2.plus),
         tooltip: l10n.addService,
       ),
@@ -130,17 +119,22 @@ class _ServicesPageState extends State<ServicesPage> {
           ),
           const SizedBox(height: 14),
         ],
-        // Node badges arrive with the status; until then the page says so
-        // instead of drawing every service as unknown.
-        if (backend.tailnetStarting) ...[
-          NetLoading(
-            title: l10n.tailnetWaiting,
-            caption: l10n.tailnetWaitingBody,
-            compact: store.all.isNotEmpty,
-          ),
+        if (backend.tailnetPending) ...[
+          TailnetStatus(compact: store.all.isNotEmpty || loadError != null),
           const SizedBox(height: 18),
         ],
-        if (store.all.isEmpty && !backend.tailnetStarting)
+        if (loadError != null) ...[
+          InlineNotice(text: l10n.serviceLoadFailed('$loadError')),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => unawaited(store.load()),
+              child: Text(l10n.retry),
+            ),
+          ),
+        ] else if (!store.loaded && !backend.tailnetPending)
+          Center(child: ActivityIndicator(semanticLabel: l10n.pleaseWait))
+        else if (store.loaded && store.all.isEmpty && !backend.tailnetPending)
           EmptyPage(
             label: l10n.noServicesAll,
             illustration: PageIllustration.services,
@@ -161,11 +155,14 @@ class _ServicesPageState extends State<ServicesPage> {
                   ServiceTile(
                     key: ValueKey(service.id),
                     service,
-                    muted: byName[nodeName]?.online == false,
-                    onPressed: _deleting == service.id
+                    muted:
+                        backend.tailnetPending ||
+                        byName[nodeName]?.online == false,
+                    onPressed:
+                        backend.tailnetPending || _deleting.contains(service.id)
                         ? null
                         : () => unawaited(_openService(service)),
-                    trailing: _deleting == service.id
+                    trailing: _deleting.contains(service.id)
                         ? const SizedBox.square(
                             dimension: 18,
                             child: ActivityIndicator(size: 18),
@@ -182,7 +179,11 @@ class _ServicesPageState extends State<ServicesPage> {
                                   label: l10n.edit,
                                   glyph: Glyphs2.sliders,
                                   onPressed: () => unawaited(
-                                    _editService(store, nodes, service),
+                                    _showServiceForm(
+                                      store,
+                                      backend,
+                                      initial: service,
+                                    ),
                                   ),
                                 ),
                                 PopupMenuItem(

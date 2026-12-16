@@ -75,7 +75,7 @@ class _NodesPageState extends State<NodesPage> {
     final online = filtered.where((node) => node.online).toList();
     final offline = filtered.where((node) => !node.online).toList();
     // Nothing to show yet: the node is coming up, not missing.
-    final starting = backend.tailnetStarting;
+    final starting = backend.tailnetPending;
     return PageBody(
       title: live ? backend.tailnet : (demoData ? demoTailnet : l10n.tabNodes),
       onRefresh: live ? backend.refresh : null,
@@ -100,17 +100,30 @@ class _NodesPageState extends State<NodesPage> {
           ),
           const SizedBox(height: 14),
         ],
-        if (starting)
-          NetLoading(
-            title: l10n.tailnetWaiting,
-            caption: l10n.tailnetWaitingBody,
-          )
-        else if (self case final self? when _query.isEmpty) ...[
+        if (starting) ...[
+          TailnetStatus(compact: backend.peers.isNotEmpty),
+          if (backend.peers.isNotEmpty) ...[
+            SectionLabel(l10n.lastKnownNodes),
+            GroupCard(
+              children: [
+                for (final node in backend.peers)
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      '${node.name} · ${node.ip}',
+                      style: context.listCaptionStyle,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ] else if (self case final self? when _query.isEmpty) ...[
           Reveal(
             key: const ValueKey('self-card'),
             child: _SelfCard(
               node: self,
               peers: online,
+              connecting: widget.connecting,
               onOpenNode: onOpenNode,
               onNodeActions: onNodeActions,
             ),
@@ -163,12 +176,14 @@ class _SelfCard extends StatelessWidget {
   const _SelfCard({
     required this.node,
     required this.peers,
+    required this.connecting,
     required this.onOpenNode,
     this.onNodeActions,
   });
 
   final NodeItem node;
   final List<NodeItem> peers;
+  final Set<String> connecting;
 
   final ValueChanged<NodeItem> onOpenNode;
   final ValueChanged<NodeItem>? onNodeActions;
@@ -263,18 +278,26 @@ class _SelfCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              GlyphIcon(
-                                Glyphs2.arrowDown,
-                                size: 11,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 2),
-                              Text(
-                                peers[i].rx,
-                                style: AppTextStyle.caption1
-                                    .of(context)
-                                    .copyWith(color: scheme.onSurfaceVariant),
-                              ),
+                              if (connecting.contains(deviceKey(peers[i])))
+                                ActivityIndicator(
+                                  size: 18,
+                                  semanticLabel: AppLocalizations.of(context)
+                                      .connecting,
+                                )
+                              else ...[
+                                GlyphIcon(
+                                  Glyphs2.arrowDown,
+                                  size: 11,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  peers[i].rx,
+                                  style: AppTextStyle.caption1
+                                      .of(context)
+                                      .copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                              ],
                             ],
                           ),
                         ),

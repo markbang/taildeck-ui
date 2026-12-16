@@ -41,6 +41,8 @@ class _AgentsPageState extends State<AgentsPage> {
       (section: group.section, items: [...group.items]),
   ];
   String _notice = '';
+  bool _loadingWorkspaces = false;
+  bool _previewRetried = false;
 
   /// Whether this page's tab is the one on screen; `TabSwitcher` keeps every
   /// page alive and ticks only the current one.
@@ -67,7 +69,7 @@ class _AgentsPageState extends State<AgentsPage> {
     // Opening the tab wakes the saved target: one dial, and a listener cannot
     // be told to rebuild inside this build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) backend.wakeHerdr();
+      if (mounted && !_keepFailure(backend, herdr)) backend.wakeHerdr();
     });
   }
 
@@ -93,9 +95,13 @@ class _AgentsPageState extends State<AgentsPage> {
   }
 
   Future<void> _addAgent(HerdrController herdr) async {
+    if (_loadingWorkspaces) return;
     final l10n = AppLocalizations.of(context);
+    setState(() => _loadingWorkspaces = true);
     final workspaces = await _workspaces(herdr);
     if (!mounted) return;
+    setState(() => _loadingWorkspaces = false);
+    if (!_live || !herdr.ready) return;
     final created = await showNewAgentSheet(
       context,
       herdr: herdr,
@@ -135,7 +141,9 @@ class _AgentsPageState extends State<AgentsPage> {
     return ListenableBuilder(
       listenable: herdr,
       builder: (context, _) {
-        final phase = _phaseOf(backend, herdr);
+        final phase = backend.tailnetPending
+            ? AgentsPhase.tailnet
+            : _phaseOf(backend, herdr);
         if (phase != _loggedPhase) {
           _loggedPhase = phase;
           debugPrint('taildeck agents: ${phase.name}');
@@ -145,7 +153,7 @@ class _AgentsPageState extends State<AgentsPage> {
             PageBody(
               title: l10n.agentsTitle,
               subtitle: herdr.node.isEmpty ? 'herdr' : 'herdr · ${herdr.node}',
-              onRefresh: herdr.ready ? herdr.refresh : null,
+              onRefresh: phase == AgentsPhase.ready ? herdr.refresh : null,
               // The new-agent button floats at the foot; its rows stop above it.
               bottomExtra: 64,
               children: [
@@ -172,6 +180,7 @@ class _AgentsPageState extends State<AgentsPage> {
               bottom: context.bottomInset + 20,
               child: _NewAgentFab(
                 visible: phase == AgentsPhase.ready,
+                loading: _loadingWorkspaces,
                 label: l10n.newAgent,
                 onPressed: () => unawaited(_addAgent(herdr)),
               ),
@@ -190,9 +199,28 @@ class _AgentsPageState extends State<AgentsPage> {
         waking: backend.herdrWaking,
         link: herdr.link,
         tailnetReady: backend.tailnetReady,
-        hasTarget: backend.herdrTarget.node.isNotEmpty,
-        staleFailure: _staleFailure(herdr),
+        hasTarget: backend.herdrAttempt.node.isNotEmpty,
+        staleFailure: !_keepFailure(backend, herdr) && _staleFailure(herdr),
+        agentsLoaded: herdr.agentsLoaded,
+        agentsLoadFailed: herdr.agentsLoadFailed,
       );
+
+  // Reopening the tab must not replace a failed edit with the saved target,
+  // or attempt another password dial without prompting.
+  static bool _keepFailure(TaildeckBackend backend, HerdrController? herdr) {
+    if (herdr == null || herdr.failureDial == 0) return false;
+    final attempt = backend.herdrAttempt;
+    final saved = backend.herdrTarget;
+    return attempt.auth == 'password' ||
+        attempt.node != saved.node ||
+        attempt.user != saved.user ||
+        attempt.port != saved.port ||
+        attempt.auth != saved.auth ||
+        (attempt.auth == 'key' &&
+            _keyId(attempt.identity) != _keyId(saved.identity));
+  }
+
+  static String _keyId(String id) => id.isEmpty ? builtinKeyId : id;
 
   /// A failure is this page's to show only when its dial started in this visit
   /// or was already running when the tab opened; one left over from an earlier
@@ -226,37 +254,26 @@ class _AgentsPageState extends State<AgentsPage> {
     final node = herdr.node.isEmpty ? backend.herdrTarget.node : herdr.node;
     switch (phase) {
       case AgentsPhase.tailnet:
-        return NetLoading(
-          title: l10n.tailnetWaiting,
-          caption: l10n.tailnetWaitingBody,
-        );
+        return const TailnetStatus();
       case AgentsPhase.connecting:
-        return NetLoading(title: l10n.herdrConnecting(node));
-      case AgentsPhase.failed:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _HerdrMessageCard(
-              message: l10n.herdrFailure(node, herdr.failure),
-              actionLabel: l10n.herdrRetry,
-              onAction: () => unawaited(backend.retryHerdr()),
-            ),
-            const SizedBox(height: 12),
-            _HerdrSettingsSection(backend: backend),
-          ],
+        return NetLoading(
+          title: herdr.ready ? l10n.pleaseWait : l10n.herdrConnecting(node),
         );
+      case AgentsPhase.failed:
       case AgentsPhase.idle:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _HerdrMessageCard(
-              message: l10n.herdrIdle,
-              actionLabel: l10n.reconnect,
-              onAction: () => unawaited(backend.retryHerdr()),
-            ),
-            const SizedBox(height: 12),
-            _HerdrSettingsSection(backend: backend),
-          ],
+        final failed = phase == AgentsPhase.failed;
+        final target = backend.herdrAttempt;
+        return _HerdrSettingsSection(
+          key: ValueKey((herdr.dials, target)),
+          backend: backend,
+          target: target,
+          message: failed
+              ? l10n.herdrFailure(node, herdr.failure)
+              : l10n.herdrIdle,
+          actionLabel: failed ? l10n.herdrRetry : l10n.reconnect,
+          onRetry: target.auth == 'password'
+              ? null
+              : () => unawaited(backend.retryHerdr()),
         );
       case AgentsPhase.setup:
         return _HerdrSettingsSection(
@@ -264,11 +281,23 @@ class _AgentsPageState extends State<AgentsPage> {
           initiallyOpen: true,
           showToggle: false,
         );
+      case AgentsPhase.listFailed:
       case AgentsPhase.ready:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (herdr.agents.isEmpty)
+            if (herdr.agentsLoadFailed) ...[
+              _HerdrMessageCard(
+                message: l10n.herdrAgentsLoadFailed,
+                actionLabel: l10n.herdrRetry,
+                loading: herdr.refreshing,
+                onAction: () => unawaited(herdr.refresh()),
+              ),
+              if (herdr.agentsLoaded) const SizedBox(height: 12),
+            ],
+            if (herdr.agentsLoaded &&
+                !herdr.agentsLoadFailed &&
+                herdr.agents.isEmpty)
               EmptyPage(
                 label: l10n.herdrNoAgents,
                 illustration: PageIllustration.agents,
@@ -314,7 +343,7 @@ class _AgentsPageState extends State<AgentsPage> {
     final scheme = context.colorScheme;
     // `?tab=2&herdr=tailnet|connecting|error|connect` previews the startup
     // states on the web build, which has no node behind it.
-    final preview = previewParam('herdr') ?? '';
+    final preview = _previewRetried ? '' : previewParam('herdr') ?? '';
     if (preview == 'tailnet' || preview == 'connecting' || preview == 'error') {
       return PageBody(
         title: l10n.agentsTitle,
@@ -332,7 +361,7 @@ class _AgentsPageState extends State<AgentsPage> {
             _HerdrMessageCard(
               message: l10n.herdrErrorNoHost('bangwu'),
               actionLabel: l10n.herdrRetry,
-              onAction: () {},
+              onAction: () => setState(() => _previewRetried = true),
             ),
             const SizedBox(height: 12),
             _HerdrSettingsSection(backend: backend, preview: true),
@@ -413,16 +442,6 @@ class _AgentsPageState extends State<AgentsPage> {
           text: l10n.herdrNeedsBackend,
           tint: context.colorScheme.onSurfaceVariant,
         ),
-        const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 24, 6, 8),
-          child: Text(
-            l10n.herdrNoAgents,
-            style: AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
-        ),
       ],
     );
   }
@@ -475,11 +494,13 @@ BlobShape _demoShape(DemoAgentState state) => switch (state) {
 class _NewAgentFab extends StatelessWidget {
   const _NewAgentFab({
     required this.visible,
+    this.loading = false,
     required this.label,
     required this.onPressed,
   });
 
   final bool visible;
+  final bool loading;
   final String label;
   final VoidCallback onPressed;
 
@@ -492,7 +513,7 @@ class _NewAgentFab extends StatelessWidget {
       expand: true,
       alignment: AlignmentDirectional.bottomEnd,
       child: TapFeedback(
-        onTap: onPressed,
+        onTap: loading ? null : onPressed,
         shape: AppShape.full,
         child: Semantics(
           button: true,
@@ -513,11 +534,14 @@ class _NewAgentFab extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                GlyphIcon(
-                  Glyphs2.plus,
-                  size: 18,
-                  color: scheme.onPrimaryContainer,
-                ),
+                if (loading)
+                  ActivityIndicator(size: 18, color: scheme.onPrimaryContainer)
+                else
+                  GlyphIcon(
+                    Glyphs2.plus,
+                    size: 18,
+                    color: scheme.onPrimaryContainer,
+                  ),
                 const SizedBox(width: 8),
                 Text(
                   label,
@@ -672,62 +696,59 @@ class _DemoAgentRow extends StatelessWidget {
     final task = agent.demoTask == null
         ? agent.task
         : demoTaskText(agent.demoTask, zh: l10n.isZh);
-    return TapFeedback(
-      onTap: () {},
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ShapeBadge(
-              shape: _demoShape(agent.state),
-              color: tint.withValues(alpha: 0.14),
-              size: 34,
-              spin: agent.state == DemoAgentState.working,
-              child: Text(
-                agent.name.characters.first.toUpperCase(),
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(color: tint),
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ShapeBadge(
+            shape: _demoShape(agent.state),
+            color: tint.withValues(alpha: 0.14),
+            size: 34,
+            spin: agent.state == DemoAgentState.working,
+            child: Text(
+              agent.name.characters.first.toUpperCase(),
+              style: AppTextStyle.subheadline
+                  .of(context, emphasized: true)
+                  .copyWith(color: tint),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        agent.name,
-                        style: AppTextStyle.body.of(context, emphasized: true),
-                      ),
-                      const SizedBox(width: 6),
-                      StatusPill(label: label, tint: tint, dot: true),
-                    ],
-                  ),
-                  if (task.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        task,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.listSubtitleStyle,
-                      ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      agent.name,
+                      style: AppTextStyle.body.of(context, emphasized: true),
                     ),
+                    const SizedBox(width: 6),
+                    StatusPill(label: label, tint: tint, dot: true),
+                  ],
+                ),
+                if (task.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
-                      '${agent.project} · ${agent.window}',
-                      style: context.listCaptionStyle,
+                      task,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.listSubtitleStyle,
                     ),
                   ),
-                ],
-              ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    '${agent.project} · ${agent.window}',
+                    style: context.listCaptionStyle,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -740,11 +761,13 @@ class _HerdrMessageCard extends StatelessWidget {
     required this.message,
     required this.actionLabel,
     required this.onAction,
+    this.loading = false,
   });
 
   final String message;
   final String actionLabel;
-  final VoidCallback onAction;
+  final VoidCallback? onAction;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -764,6 +787,7 @@ class _HerdrMessageCard extends StatelessWidget {
             child: LoadingButton(
               label: actionLabel,
               glyph: Glyphs2.refresh,
+              loading: loading,
               onPressed: onAction,
             ),
           ),
@@ -776,13 +800,22 @@ class _HerdrMessageCard extends StatelessWidget {
 /// The connection form stays folded behind one row except on first setup.
 class _HerdrSettingsSection extends StatefulWidget {
   const _HerdrSettingsSection({
+    super.key,
     required this.backend,
+    this.target,
+    this.message,
+    this.actionLabel,
+    this.onRetry,
     this.initiallyOpen = false,
     this.showToggle = true,
     this.preview = false,
   });
 
   final TaildeckBackend backend;
+  final HerdrTarget? target;
+  final String? message;
+  final String? actionLabel;
+  final VoidCallback? onRetry;
   final bool initiallyOpen;
 
   /// First setup: there is nothing else on the page, so the form is the page.
@@ -795,23 +828,53 @@ class _HerdrSettingsSection extends StatefulWidget {
 
 class _HerdrSettingsSectionState extends State<_HerdrSettingsSection> {
   late bool _open = widget.initiallyOpen;
+  bool _busy = false;
+
+  void _retry() {
+    final backend = widget.backend;
+    final herdr = backend.herdr;
+    if (_busy ||
+        backend.herdrWaking ||
+        herdr?.waking == true ||
+        herdr?.ready == true) {
+      return;
+    }
+    final retry = widget.onRetry;
+    if (retry == null) {
+      setState(() => _open = true);
+    } else {
+      retry();
+    }
+  }
+
+  void _toggle() {
+    if (!_busy) setState(() => _open = !_open);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final target = widget.backend.herdrTarget;
+    final target = widget.target ?? widget.backend.herdrTarget;
     final label = _open
         ? l10n.herdrHideConnectionSettings
         : l10n.herdrConnectionSettings;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.message case final message?) ...[
+          _HerdrMessageCard(
+            message: message,
+            actionLabel: widget.actionLabel!,
+            onAction: _busy ? null : _retry,
+          ),
+          const SizedBox(height: 12),
+        ],
         if (widget.showToggle)
           RowSemantics(
             label: label,
-            onTap: () => setState(() => _open = !_open),
+            onTap: _busy ? null : _toggle,
             child: TapFeedback(
-              onTap: () => setState(() => _open = !_open),
+              onTap: _busy ? null : _toggle,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 6,
@@ -850,19 +913,31 @@ class _HerdrSettingsSectionState extends State<_HerdrSettingsSection> {
           ),
         if (_open) ...[
           if (widget.showToggle) const SizedBox(height: 6),
-          _HerdrConnectCard(backend: widget.backend, preview: widget.preview),
+          _HerdrConnectCard(
+            backend: widget.backend,
+            target: widget.target,
+            preview: widget.preview,
+            onBusyChanged: (busy) => setState(() => _busy = busy),
+          ),
         ],
       ],
     );
   }
 }
 
-/// Node, user and credentials for the herdr connection, prefilled from the
-/// last successful one.
+/// Node, user and credentials for the herdr connection. Recovery prefills
+/// the attempted values, never the password.
 class _HerdrConnectCard extends StatefulWidget {
-  const _HerdrConnectCard({required this.backend, this.preview = false});
+  const _HerdrConnectCard({
+    required this.backend,
+    this.target,
+    this.onBusyChanged,
+    this.preview = false,
+  });
 
   final TaildeckBackend backend;
+  final HerdrTarget? target;
+  final ValueChanged<bool>? onBusyChanged;
 
   /// Web preview: no node behind the form, so it stays usable.
   final bool preview;
@@ -872,15 +947,17 @@ class _HerdrConnectCard extends StatefulWidget {
 }
 
 class _HerdrConnectCardState extends State<_HerdrConnectCard> {
-  late String _node = widget.backend.herdrTarget.node;
+  HerdrTarget get _target => widget.target ?? widget.backend.herdrTarget;
+
+  late String _node = _target.node;
   late final _user = TextEditingController(text: _rememberedUser);
   late final _port = TextEditingController(text: '$_targetPort');
-  late String _auth = widget.backend.herdrTarget.auth;
-  late String _identity = widget.backend.herdrTarget.identity;
+  late String _auth = _target.auth;
+  late String _identity = _target.identity;
   String _userError = '';
   String _portError = '';
   final _password = TextEditingController();
-  final _nodeInput = TextEditingController();
+  late final _nodeInput = TextEditingController(text: _target.node);
   List<SshIdentity> _identities = const [];
   bool _busy = false;
   String _error = '';
@@ -946,14 +1023,16 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
 
   /// The login this node was last reached with, else the last herdr one.
   String get _rememberedUser {
+    if (widget.target case final target?) return target.user;
     final saved = widget.backend.sshUserFor(_node);
-    return saved.isEmpty ? widget.backend.herdrTarget.user : saved;
+    return saved.isEmpty ? _target.user : saved;
   }
 
   /// The port this node was last reached on, else the last herdr one.
   int get _targetPort {
+    if (widget.target case final target?) return target.port;
     final saved = widget.backend.sshPortFor(_node);
-    return saved == 22 ? widget.backend.herdrTarget.port : saved;
+    return saved == 22 ? _target.port : saved;
   }
 
   List<NodeItem> get _nodes =>
@@ -980,25 +1059,40 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
     );
   }
 
+  bool get _disabled =>
+      _busy ||
+      widget.backend.herdrWaking ||
+      widget.backend.herdr?.waking == true ||
+      widget.backend.herdr?.ready == true;
+
+  bool get _needsPassword => _auth == 'password' && _password.text.isEmpty;
+
+  void _change(VoidCallback update) {
+    if (!_disabled) setState(update);
+  }
+
   Future<void> _connect() async {
-    if (_busy) return;
+    if (_disabled || _needsPassword) return;
     _validateUser();
     _validatePort();
     if (_userError.isNotEmpty || _portError.isNotEmpty) return;
     final l10n = AppLocalizations.of(context);
-    final node = _node.isNotEmpty
-        ? _node
-        : (_defaultNode.isNotEmpty ? _defaultNode : _nodeInput.text.trim());
+    final node = _nodes.isEmpty
+        ? _nodeInput.text.trim()
+        : (_node.isEmpty ? _defaultNode : _node);
     if (node.isEmpty) {
       setState(() => _error = l10n.serviceNode);
       return;
     }
     final port = portValue(_port.text)!;
+    final password = _auth == 'password' ? _password.text : '';
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = '';
     });
+    widget.onBusyChanged?.call(true);
+    _password.clear();
     try {
       await widget.backend.connectHerdr(
         node: node,
@@ -1006,7 +1100,7 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
         port: port,
         auth: _auth,
         identityId: _identity,
-        password: _password.text,
+        password: password,
       );
     } on Object catch (error) {
       if (!mounted) return;
@@ -1018,7 +1112,10 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
             : l10n.herdrFailure(node, failure);
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        widget.onBusyChanged?.call(false);
+      }
     }
   }
 
@@ -1027,6 +1124,12 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
     final l10n = AppLocalizations.of(context);
     final scheme = context.colorScheme;
     final names = [for (final node in _nodes) (node.name, node.name)];
+    if (names.isNotEmpty &&
+        _node.isNotEmpty &&
+        !names.any((n) => n.$1 == _node)) {
+      names.add((_node, _node));
+    }
+    final enabled = !_disabled;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1055,21 +1158,22 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
               label: l10n.serviceNode,
               controller: _nodeInput,
               hintText: 'devbox',
-              enabled: !_busy,
+              enabled: enabled,
             )
           else
             SelectRow<String>(
               label: l10n.serviceNode,
               value: _node.isEmpty ? _defaultNode : _node,
               options: names,
-              onChanged: (value) => setState(() => _node = value),
+              enabled: enabled,
+              onChanged: (value) => _change(() => _node = value),
             ),
           EntryRow(
             label: l10n.sshUser,
             controller: _user,
             hintText: 'root',
             errorText: _userError.isEmpty ? null : _userError,
-            enabled: !_busy,
+            enabled: enabled,
             autofillHints: const [AutofillHints.username],
             suggestions: _userSuggestions,
           ),
@@ -1079,7 +1183,7 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
             hintText: '22',
             numeric: true,
             errorText: _portError.isEmpty ? null : _portError,
-            enabled: !_busy,
+            enabled: enabled,
           ),
           SelectRow<String>(
             label: l10n.sshAuth,
@@ -1089,7 +1193,8 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
               ('key', l10n.authKey),
               ('password', l10n.authPassword),
             ],
-            onChanged: (value) => setState(() => _auth = value),
+            enabled: enabled,
+            onChanged: (value) => _change(() => _auth = value),
           ),
           if (_auth == 'password')
             EntryRow(
@@ -1097,7 +1202,8 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
               controller: _password,
               hintText: l10n.sshPasswordHint,
               obscure: true,
-              enabled: !_busy,
+              enabled: enabled,
+              onChanged: (_) => setState(() {}),
             ),
           if (_auth == 'key' && _identities.isNotEmpty)
             SelectRow<String>(
@@ -1107,7 +1213,8 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
                 for (final key in _identities)
                   (key.id, key.builtin ? l10n.builtinKey : key.name),
               ],
-              onChanged: (value) => setState(() => _identity = value),
+              enabled: enabled,
+              onChanged: (value) => _change(() => _identity = value),
             ),
         ]),
         if (_error.isNotEmpty)
@@ -1126,7 +1233,9 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
             label: l10n.connect,
             loading: _busy,
             onPressed:
-                (widget.backend.signedIn || widget.preview) &&
+                enabled &&
+                    !_needsPassword &&
+                    (widget.backend.tailnetReady || widget.preview) &&
                     _userError.isEmpty &&
                     _portError.isEmpty
                 ? _connect

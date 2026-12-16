@@ -87,6 +87,7 @@ class _SelectRowState<T> extends State<SelectRow<T>> {
       button: true,
       label: '${widget.label}, $shown',
       hint: l10n.select,
+      onTap: () => _openMenu?.call(),
       excludeSemantics: true,
       child: row,
     );
