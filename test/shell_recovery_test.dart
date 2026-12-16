@@ -135,12 +135,17 @@ void main() {
       await tester.tap(find.text(value).last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Copied'), value == dns ? findsNothing : findsOneWidget);
       if (value == dns) {
         expect(find.textContaining('Could not copy'), findsOneWidget);
+      } else {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(value)).value,
+          'Copied',
+        );
       }
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(tester.getSemantics(find.bySemanticsLabel(value)).value, isEmpty);
     }
     expect(copied, [ip, ipv6]);
   });

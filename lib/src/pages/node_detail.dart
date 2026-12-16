@@ -19,7 +19,6 @@ import '../webview/web_page.dart';
 import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
 import '../widgets/shape_badge.dart';
-import '../widgets/snackbar.dart';
 import 'service_sheet.dart';
 
 class NodeDetailPage extends StatefulWidget {
@@ -336,10 +335,10 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
               label: l10n.connection,
               child: PathBadge(node: node),
             ),
-            if (!node.online && node.lastSeenAt != null)
+            if ((node.online ? null : node.lastSeenAt) case final seen?)
               _DetailRow(
                 label: l10n.lastSeenLabel,
-                child: Text(l10n.lastSeen(node.lastSeenAt!, DateTime.now())),
+                child: Text(l10n.lastSeen(seen, DateTime.now())),
               ),
             if (node.owner.isNotEmpty)
               _DetailRow(label: l10n.owner, child: Text(node.owner)),
@@ -586,43 +585,76 @@ class _PingLabel extends StatelessWidget {
   }
 }
 
-class _AddressRow extends StatelessWidget {
-  const _AddressRow(this.value);
+class _AddressRow extends StatefulWidget {
+  _AddressRow(this.value) : super(key: ValueKey(value));
 
   final String value;
 
-  Future<void> _copy(BuildContext context) async {
-    final l10n = AppLocalizations.of(context);
+  @override
+  State<_AddressRow> createState() => _AddressRowState();
+}
+
+class _AddressRowState extends State<_AddressRow> {
+  Timer? _reset;
+  bool? _copied;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    var success = true;
     try {
-      await Clipboard.setData(ClipboardData(text: value));
-    } on PlatformException {
-      if (context.mounted) showMotionSnack(context, l10n.copyFailed);
-      return;
+      await Clipboard.setData(ClipboardData(text: widget.value));
+    } on Exception {
+      success = false;
     }
-    if (context.mounted) showMotionSnack(context, l10n.terminalCopied);
+    if (!mounted) return;
+    _reset?.cancel();
+    setState(() => _copied = success);
+    _reset = Timer(
+      const Duration(seconds: 3),
+      () => setState(() => _copied = null),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    void copy() => unawaited(_copy(context));
-    return RowSemantics(
-      label: value,
-      hint: AppLocalizations.of(context).copy,
-      onTap: copy,
+    final l10n = AppLocalizations.of(context);
+    final scheme = context.colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      label: widget.value,
+      liveRegion: _copied != null,
+      value: switch (_copied) {
+        true => l10n.terminalCopied,
+        false => l10n.copyFailed,
+        null => null,
+      },
+      hint: l10n.copy,
+      onTap: _copy,
       child: DecorationListItem(
-        onPressed: copy,
+        onPressed: _copy,
         minHeight: 48,
         title: Text(
-          value,
+          widget.value,
           style: AppTextStyle.subheadline
               .of(context)
               .copyWith(fontFamily: 'DejaVuSansMono'),
         ),
-        trailing: GlyphIcon(
-          Glyphs.copy,
-          size: 17,
-          color: context.colorScheme.onSurfaceVariant,
-        ),
+        subtitle: _copied == false
+            ? Text(
+                l10n.copyFailed,
+                style: context.listCaptionStyle.copyWith(color: scheme.error),
+              )
+            : null,
+        trailing: _copied == true
+            ? GlyphIcon(Glyphs.check, size: 17, color: scheme.success)
+            : GlyphIcon(Glyphs.copy, size: 17, color: scheme.onSurfaceVariant),
       ),
     );
   }
