@@ -15,7 +15,6 @@ import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
 import '../widgets/header.dart';
 import '../widgets/snackbar.dart';
-import '../widgets/loading.dart';
 import 'agent_chat_layers.dart';
 import 'agent_command_output.dart';
 import 'agent_model.dart';
@@ -721,7 +720,7 @@ class _AgentChatPageState extends State<AgentChatPage> {
   Widget _body(BuildContext context, AppLocalizations l10n) {
     final scheme = context.colorScheme;
     if (_loading) {
-      return const Center(child: LoadingIndicator(size: 20));
+      return const Center(child: ActivityIndicator.page());
     }
     if (_error.isNotEmpty) {
       return ListView(
@@ -1006,9 +1005,6 @@ class _AgentChatPageState extends State<AgentChatPage> {
                       hintText: _working
                           ? l10n.agentQueueHint
                           : l10n.agentPromptHint,
-                      hintStyle: AppTextStyle.body
-                          .of(context)
-                          .copyWith(color: scheme.onSurfaceVariant),
                       filled: true,
                       fillColor: SurfaceLevel.block.colorOf(scheme),
                       contentPadding: const EdgeInsets.symmetric(
@@ -1024,7 +1020,7 @@ class _AgentChatPageState extends State<AgentChatPage> {
                   child: IconButton(
                     onPressed: _sending ? null : () => unawaited(_send()),
                     icon: _sending
-                        ? const LoadingIndicator(size: 18)
+                        ? const ActivityIndicator(size: 18)
                         : GlyphIcon(
                             _working ? Glyphs2.schedule : Glyphs2.arrowUp,
                           ),
@@ -1107,7 +1103,7 @@ class _CommandPopup extends StatelessWidget {
                   vertical: 11,
                 ),
                 child: loading
-                    ? const LoadingIndicator(size: 16)
+                    ? const ActivityIndicator(size: 16)
                     : Text(
                         l10n.agentCommandsEmpty,
                         style: AppTextStyle.footnote
@@ -1565,7 +1561,7 @@ class _RemoteImageState extends State<_RemoteImage> {
         shape: AppShape.all(AppCorner.md),
       ),
       child: busy
-          ? const LoadingIndicator(size: 18)
+          ? const ActivityIndicator(size: 18)
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1782,7 +1778,7 @@ class _SubagentViewState extends State<_SubagentView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const LoadingIndicator(size: 20),
+            const ActivityIndicator(size: 20),
             const SizedBox(height: 10),
             Text(
               l10n.agentSubagentLoading,
@@ -2316,7 +2312,7 @@ class _ToolGroupState extends State<_ToolGroup> {
               child: Row(
                 children: [
                   if (running != null)
-                    const LoadingIndicator(size: 16)
+                    const ActivityIndicator(size: 16)
                   else
                     GlyphIcon(
                       Glyphs2.doc,

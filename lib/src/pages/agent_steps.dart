@@ -8,7 +8,6 @@ import '../herdr.dart';
 import '../l10n.dart';
 import '../motion.dart';
 import '../widgets/controls.dart';
-import '../widgets/loading.dart';
 
 /// Everything one turn did before its reply, folded under one row.
 class StepsFold {
@@ -251,7 +250,7 @@ class _StepsBlockState extends State<StepsBlock> {
                     width: 16,
                     height: 16,
                     child: running != null
-                        ? const LoadingIndicator(size: 16)
+                        ? const ActivityIndicator(size: 16)
                         : GlyphIcon(
                             Glyphs2.checklist,
                             size: 16,

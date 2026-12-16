@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show clampDouble, lerpDouble;
 
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/card.dart';
 import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
@@ -33,7 +34,6 @@ class ButtonStyle {
     this.fixedSize,
     this.maximumSize,
     this.iconSize,
-    this.visualDensity,
     this.tapTargetSize,
     this.backgroundBuilder,
     this.pressLook,
@@ -53,7 +53,6 @@ class ButtonStyle {
     Size? fixedSize,
     Size? maximumSize,
     double? iconSize,
-    VisualDensity? visualDensity,
     TapTargetSize? tapTargetSize,
     ButtonLayerBuilder? backgroundBuilder,
     PressLook? pressLook,
@@ -68,7 +67,6 @@ class ButtonStyle {
     fixedSize: fixedSize,
     maximumSize: maximumSize,
     iconSize: iconSize,
-    visualDensity: visualDensity,
     tapTargetSize: tapTargetSize,
     backgroundBuilder: backgroundBuilder,
     pressLook: pressLook,
@@ -103,7 +101,6 @@ class ButtonStyle {
   final Size? fixedSize;
   final Size? maximumSize;
   final double? iconSize;
-  final VisualDensity? visualDensity;
   final TapTargetSize? tapTargetSize;
   final ButtonLayerBuilder? backgroundBuilder;
   final PressLook? pressLook;
@@ -126,7 +123,6 @@ class ButtonStyle {
       fixedSize: fixedSize ?? other.fixedSize,
       maximumSize: maximumSize ?? other.maximumSize,
       iconSize: iconSize ?? other.iconSize,
-      visualDensity: visualDensity ?? other.visualDensity,
       tapTargetSize: tapTargetSize ?? other.tapTargetSize,
       backgroundBuilder: backgroundBuilder ?? other.backgroundBuilder,
       pressLook: pressLook ?? other.pressLook,
@@ -238,6 +234,13 @@ class IconButton extends StatelessWidget {
   final ButtonStyle? style;
   final bool _filled;
 
+  static const minimumSize = 40.0;
+
+  /// What a button in the default style leaves beside a [glyphSize] glyph,
+  /// its tap target included, for a row that ends the glyph at an inset.
+  static double edgeInsetOf(BuildContext context, {double glyphSize = 24}) =>
+      (math.max(minimumSize, Card.tapTargetOf(context).width) - glyphSize) / 2;
+
   // As IconButton does, an icon theme around the button colors and sizes it
   // under the button theme.
   static ButtonStyle _themeStyleOf(BuildContext context) {
@@ -282,13 +285,11 @@ class IconButton extends StatelessWidget {
       }),
       shape: AppShape.full,
       padding: const EdgeInsets.all(8),
-      minimumSize: const Size.square(40),
+      minimumSize: const Size.square(minimumSize),
       maximumSize: Size.infinite,
       iconSize: 24,
-      visualDensity: VisualDensity.standard,
       tapTargetSize: theme.tapTargetSize,
-      // Material 3 answers a press with a ripple, as the app's Kotlin skin does.
-      pressLook: PressLook.ink,
+      pressLook: PressLook.tint,
       ringStandsOff: false,
     );
   }
@@ -365,9 +366,8 @@ abstract class _LabelButton extends StatelessWidget {
       minimumSize: const Size(64, 40),
       maximumSize: Size.infinite,
       iconSize: 18,
-      visualDensity: theme.visualDensity,
       tapTargetSize: theme.tapTargetSize,
-      pressLook: PressLook.ink,
+      pressLook: PressLook.tint,
       ringStandsOff: colors.ringStandsOff,
     );
   }
@@ -599,7 +599,9 @@ class _StyledButtonState extends State<_StyledButton> {
   @override
   void didUpdateWidget(_StyledButton oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _states.removeListener(_handleStates);
     _syncStates();
+    _states.addListener(_handleStates);
   }
 
   @override
@@ -609,6 +611,7 @@ class _StyledButtonState extends State<_StyledButton> {
   }
 
   void _syncStates() {
+    if (widget.onPressed == null) _states.update(WidgetState.pressed, false);
     _states
       ..update(WidgetState.disabled, widget.onPressed == null)
       ..update(WidgetState.selected, widget.selected);
@@ -639,16 +642,14 @@ class _StyledButtonState extends State<_StyledButton> {
     return overlay != null && overlay.a > 0;
   }
 
-  BoxConstraints _constraintsOf(VisualDensity density) {
+  BoxConstraints _constraintsOf() {
     final minimum = _resolve((style) => style?.minimumSize)!;
     final maximum = _resolve((style) => style?.maximumSize)!;
-    var constraints = density.effectiveConstraints(
-      BoxConstraints(
-        minWidth: minimum.width,
-        minHeight: minimum.height,
-        maxWidth: maximum.width,
-        maxHeight: maximum.height,
-      ),
+    var constraints = BoxConstraints(
+      minWidth: minimum.width,
+      minHeight: minimum.height,
+      maxWidth: maximum.width,
+      maxHeight: maximum.height,
     );
     if (_resolve((style) => style?.fixedSize) case final fixed?) {
       final size = constraints.constrain(fixed);
@@ -670,19 +671,11 @@ class _StyledButtonState extends State<_StyledButton> {
 
   @override
   Widget build(BuildContext context) {
-    final density = _resolve((style) => style?.visualDensity)!;
-    final adjustment = density.baseSizeAdjustment;
-    // A density may shorten a button but never narrow its padding.
-    final dx = math.max(0.0, adjustment.dx);
-    final padding = _resolve((style) => style?.padding)!
-        .add(EdgeInsets.fromLTRB(dx, adjustment.dy, dx, adjustment.dy))
-        .clamp(EdgeInsets.zero, EdgeInsetsGeometry.infinity)
-        .resolve(Directionality.of(context));
+    final padding = _resolve(
+      (style) => style?.padding,
+    )!.resolve(Directionality.of(context));
     final tapTarget = switch (_resolve((style) => style?.tapTargetSize)!) {
-      TapTargetSize.padded => Size(
-        kMinInteractiveDimension + adjustment.dx,
-        kMinInteractiveDimension + adjustment.dy,
-      ),
+      TapTargetSize.padded => const Size.square(kMinInteractiveDimension),
       TapTargetSize.shrinkWrap => Size.zero,
     };
     final background = _resolveFor((style) => style?.backgroundColor);
@@ -712,11 +705,10 @@ class _StyledButtonState extends State<_StyledButton> {
       foreground: _resolveFor((style) => style?.foregroundColor),
       iconSize: _resolve((style) => style?.iconSize),
       textStyle: _resolve((style) => style?.textStyle),
-      minimum: _constraintsOf(density),
+      minimum: _constraintsOf(),
       tapTarget: tapTarget,
       onPressed: widget.onPressed,
       selected: widget.selected,
-      squish: true,
       statesController: _states,
       reportsHover: true,
       showsHover: !_stylesHover,

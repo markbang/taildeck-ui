@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 
@@ -12,23 +9,25 @@ class PressRegion extends StatefulWidget {
     super.key,
     this.onTap,
     this.onHover,
-    this.onPressedChanged,
     this.onFocusChange,
+    this.onPressChange,
     this.shape,
     this.fill,
     this.overlay,
     this.hoverColor,
     this.canRequestFocus = true,
     this.excludeFromSemantics = false,
-    this.enableFeedback = true,
     this.mouseCursor,
     required this.child,
   });
 
   final VoidCallback? onTap;
   final ValueChanged<bool>? onHover;
-  final ValueChanged<bool>? onPressedChanged;
   final ValueChanged<bool>? onFocusChange;
+
+  /// Hears whether a press is down, as long as [overlay] would show it. A
+  /// region removed while pressed reports the release as the tree unmounts it.
+  final ValueChanged<bool>? onPressChange;
   final ShapeBorder? shape;
   final Color? fill;
   final WidgetStateProperty<Color?>? overlay;
@@ -37,7 +36,6 @@ class PressRegion extends StatefulWidget {
   final Color? hoverColor;
   final bool canRequestFocus;
   final bool excludeFromSemantics;
-  final bool enableFeedback;
 
   /// Defaults to a click cursor while [onTap] is set.
   final MouseCursor? mouseCursor;
@@ -56,12 +54,6 @@ class PressRegion extends StatefulWidget {
   State<PressRegion> createState() => _PressRegionState();
 }
 
-/// The grey a held row or menu item lays over its whole background, as a
-/// grouped table cell highlights on iOS.
-Color pressHighlightOf(Brightness brightness) => brightness == Brightness.dark
-    ? const Color(0x40CCCCCC)
-    : const Color(0x66BCBCBC);
-
 /// Resolved against the region's brightness, which [WidgetStateProperty] has no
 /// way to ask for; see [_PressRegionState._overlayColor].
 class _StateOverlay implements WidgetStateProperty<Color?> {
@@ -76,7 +68,7 @@ class _StateOverlay implements WidgetStateProperty<Color?> {
   Color? resolveFor(Set<WidgetState> states, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     if (pressed && states.contains(WidgetState.pressed)) {
-      return pressHighlightOf(brightness);
+      return dark ? const Color(0x40CCCCCC) : const Color(0x66BCBCBC);
     }
     if (states.contains(WidgetState.focused)) {
       return dark ? const Color(0x1FFFFFFF) : const Color(0x1F000000);
@@ -100,45 +92,25 @@ class _PressRegionState extends State<PressRegion> {
     ),
   };
   final _states = <WidgetState>{};
-  bool _downInThisEvent = false;
 
   bool get _enabled => widget.onTap != null;
 
   void _activate() {
-    if (widget.enableFeedback) {
-      Feedback.forTap(context);
-    }
+    Feedback.forTap(context);
     widget.onTap?.call();
   }
 
   void _setState(WidgetState state, bool on) {
     final changed = on ? _states.add(state) : _states.remove(state);
-    if (changed && widget.overlay != null) {
-      setState(() {});
-    }
-  }
-
-  void _setPressed(bool pressed) {
-    _setState(WidgetState.pressed, pressed);
-    widget.onPressedChanged?.call(pressed);
-  }
-
-  void _pressDown() {
-    _setPressed(true);
-    _downInThisEvent = true;
-    scheduleMicrotask(() => _downInThisEvent = false);
-  }
-
-  // A tap too quick for a scroll view to let its press through reports down
-  // and up together; the highlight still shows for a frame before it fades.
-  void _pressUp() {
-    if (!_downInThisEvent) {
-      _setPressed(false);
+    if (!changed) {
       return;
     }
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _setPressed(false);
-    });
+    if (state == WidgetState.pressed) {
+      widget.onPressChange?.call(on);
+    }
+    if (widget.overlay != null) {
+      setState(() {});
+    }
   }
 
   Color? _overlayColor(BuildContext context) {
@@ -174,10 +146,9 @@ class _PressRegionState extends State<PressRegion> {
     final shape = widget.shape ?? const RoundedSuperellipseBorder();
     final overlay = TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: _overlayColor(context) ?? const Color(0x00000000)),
-      // A press shows at once; only its release fades.
       duration: _states.contains(WidgetState.pressed)
           ? Duration.zero
-          : _overlayFade,
+          : context.motionDuration(_overlayFade),
       builder: (context, color, child) =>
           CustomPaint(painter: _OverlayPainter(color, shape), child: child),
       child: widget.child,
@@ -209,9 +180,13 @@ class _PressRegionState extends State<PressRegion> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTapDown: _enabled ? (_) => _pressDown() : null,
-        onTapUp: _enabled ? (_) => _pressUp() : null,
-        onTapCancel: _enabled ? () => _setPressed(false) : null,
+        onTapDown: _enabled
+            ? (_) => _setState(WidgetState.pressed, true)
+            : null,
+        onTapUp: _enabled ? (_) => _setState(WidgetState.pressed, false) : null,
+        onTapCancel: _enabled
+            ? () => _setState(WidgetState.pressed, false)
+            : null,
         onTap: _enabled ? _activate : null,
         child: _painted(context),
       ),

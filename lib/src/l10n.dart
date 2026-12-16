@@ -70,7 +70,8 @@ class AppLocalizations implements UiLocalizations {
       name,
       online ? onlineSpoken : offlineSpoken,
       ip,
-      if (online) direct ? directSpoken : relaySpoken(relay),
+      if (online && (direct || relay != null))
+        direct ? directSpoken : relaySpoken(relay),
       if (lastSeen != null && lastSeen.isNotEmpty)
         _zh ? '上次在线 $lastSeen' : 'last seen $lastSeen',
     ];

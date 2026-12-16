@@ -1,15 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import 'loading.dart';
-
-/// Material 3's pull to refresh (`PullToRefreshBox`): a drag past [threshold]
-/// arms the refresh, and the indicator is the 48 dp contained loading dot that
-/// morphs with the pull and spins while the refresh runs.
-///
-/// Compose pulls the content's scroll with a nested-scroll connection; here the
-/// list's own overscroll reports the same distance, so nothing else moves.
+/// Pull progress lives below the floating header; the request owns the busy state.
 class PullToRefresh extends StatefulWidget {
   const PullToRefresh({
     super.key,
@@ -25,10 +20,7 @@ class PullToRefresh extends StatefulWidget {
   /// modifier's 0.5 multiplier).
   static const threshold = 80.0;
   static const _dragMultiplier = 0.5;
-  static const _indicatorSize = 48.0;
-
-  /// The spinner shows for at least this long, so a fast refresh still reads.
-  static const minimumSpin = Duration(milliseconds: 600);
+  static const _indicatorSize = 40.0;
 
   @override
   State<PullToRefresh> createState() => _PullToRefreshState();
@@ -44,7 +36,9 @@ class _PullToRefreshState extends State<PullToRefresh>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _offset.duration = const Duration(milliseconds: 250);
+    _offset.duration = context.motionDuration(
+      const Duration(milliseconds: 180),
+    );
   }
 
   @override
@@ -54,11 +48,17 @@ class _PullToRefreshState extends State<PullToRefresh>
   }
 
   bool _onScroll(ScrollNotification notification) {
-    if (_refreshing) return false;
+    if (_refreshing ||
+        notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
       _dragging = true;
-    } else if (notification is OverscrollNotification) {
+    } else if (_dragging &&
+        notification is OverscrollNotification &&
+        notification.dragDetails != null) {
       final delta = -notification.overscroll;
       if (delta > 0) {
         _pulled += delta;
@@ -92,10 +92,9 @@ class _PullToRefreshState extends State<PullToRefresh>
       return;
     }
     setState(() => _refreshing = true);
-    await _offset.animateTo(PullToRefresh.threshold, curve: Curves.easeOut);
-    final spin = Future<void>.delayed(PullToRefresh.minimumSpin);
+    _offset.animateTo(PullToRefresh.threshold, curve: Curves.easeOut);
     try {
-      await Future.wait([widget.onRefresh(), spin]);
+      await widget.onRefresh();
     } finally {
       if (mounted) {
         setState(() => _refreshing = false);
@@ -113,6 +112,7 @@ class _PullToRefreshState extends State<PullToRefresh>
         children: [
           widget.child,
           Positioned.fill(
+            top: context.contentTopPadding,
             child: IgnorePointer(
               child: ClipRect(
                 child: AnimatedBuilder(
@@ -120,6 +120,7 @@ class _PullToRefreshState extends State<PullToRefresh>
                   builder: (context, _) {
                     final fraction = (_offset.value / PullToRefresh.threshold)
                         .clamp(0.0, 1.0);
+                    if (fraction == 0) return const SizedBox.shrink();
                     return Align(
                       alignment: Alignment.topCenter,
                       child: Transform.translate(
@@ -129,10 +130,27 @@ class _PullToRefreshState extends State<PullToRefresh>
                         ),
                         child: Opacity(
                           opacity: fraction,
-                          child: LoadingIndicator(
-                            size: PullToRefresh._indicatorSize,
-                            contained: true,
-                            progress: _refreshing ? null : fraction,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: SurfaceLevel.card.colorOf(
+                                context.colorScheme,
+                              ),
+                            ),
+                            child: SizedBox.square(
+                              dimension: PullToRefresh._indicatorSize,
+                              child: Center(
+                                child: _refreshing
+                                    ? const ActivityIndicator(size: 22)
+                                    : Transform.rotate(
+                                        angle: fraction * math.pi,
+                                        child: const GlyphIcon(
+                                          Glyphs.chevronDown,
+                                          size: 18,
+                                        ),
+                                      ),
+                              ),
+                            ),
                           ),
                         ),
                       ),

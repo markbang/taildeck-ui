@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart' hide TextField;
-import 'package:prism_ui/prism_ui.dart' show TextField;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart' show PrismApp, TextButton, TextField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taildeck_ui/src/backend.dart';
 import 'package:taildeck_ui/src/l10n.dart';
@@ -56,7 +56,7 @@ void main() {
     addTearDown(backend.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
+      PrismApp(
         locale: const Locale('en'),
         localizationsDelegates: const [AppLocalizations.delegate],
         supportedLocales: const [Locale('en')],
@@ -64,10 +64,8 @@ void main() {
           backend: backend,
           child: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showTerminalSnippetsSheet(
-                context,
-                backend: backend,
-              ),
+              onPressed: () =>
+                  showTerminalSnippetsSheet(context, backend: backend),
               child: const Text('open'),
             ),
           ),
@@ -77,7 +75,12 @@ void main() {
 
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('No snippets yet. Save a command and send it from the terminal with one tap.'), findsOneWidget);
+    expect(
+      find.text(
+        'No snippets yet. Save a command and send it from the terminal with one tap.',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('New snippet'));
     await tester.pumpAndSettle();
@@ -105,7 +108,7 @@ void main() {
     TerminalSnippet? sent;
 
     await tester.pumpWidget(
-      MaterialApp(
+      PrismApp(
         locale: const Locale('en'),
         localizationsDelegates: const [AppLocalizations.delegate],
         supportedLocales: const [Locale('en')],

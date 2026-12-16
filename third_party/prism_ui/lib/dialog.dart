@@ -30,14 +30,14 @@ const double _pressPull = 3;
 const double _pressedFillShare = 0.4;
 const double _pressedDarkDefaultShare = 0.5;
 
-// Material 3's dialog grows in from 0.8 times its size while it fades, on the
-// default spatial spring (0.8/380, 440 ms), and leaves on the fast effects one
-// (150 ms).
-const _alertDuration = Duration(milliseconds: 440);
-const _alertExitDuration = Duration(milliseconds: 150);
-const double _alertEntryScale = 0.8;
+// UIAlertController on iOS 27 grows in from 1.2 times its size and only fades
+// out, both on one critically damped spring that settles in 0.404 s.
+const _alertDuration = Duration(milliseconds: 404);
+const double _alertEntryScale = 1.2;
 final _alertSpring = SpringCurve(
-  SpringDescription.withDampingRatio(mass: 1, stiffness: 380, ratio: 0.8),
+  SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 275),
+  ),
   seconds: _alertDuration.inMicroseconds / Duration.microsecondsPerSecond,
 );
 
@@ -110,21 +110,11 @@ mixin AlertMotionRouteMixin<T> on PopupRoute<T> {
 
   VoidCallback? get onBarrierDismiss => null;
 
-  /// The app's MediaQuery sits above the navigator, so an alert reads the
-  /// reduce-motion setting there and lands at once when it is on.
-  bool get _reduceMotion {
-    final anchor = navigator?.context;
-    return anchor != null &&
-        (MediaQuery.maybeDisableAnimationsOf(anchor) ?? false);
-  }
+  /// Where the page grows from, given its size; its center when null.
+  AlertScaleOrigin? get scaleOrigin => null;
 
   @override
-  Duration get transitionDuration =>
-      _reduceMotion ? Duration.zero : _alertDuration;
-
-  @override
-  Duration get reverseTransitionDuration =>
-      _reduceMotion ? Duration.zero : _alertExitDuration;
+  Duration get transitionDuration => _alertDuration;
 
   @override
   Widget buildModalBarrier() {
@@ -153,7 +143,11 @@ mixin AlertMotionRouteMixin<T> on PopupRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return _AlertTransition(animation: _spring, child: child);
+    return _AlertTransition(
+      animation: _spring,
+      origin: scaleOrigin,
+      child: child,
+    );
   }
 
   @override
@@ -163,10 +157,17 @@ mixin AlertMotionRouteMixin<T> on PopupRoute<T> {
   }
 }
 
+typedef AlertScaleOrigin = Alignment Function(BuildContext context, Size size);
+
 class _AlertTransition extends StatefulWidget {
-  const _AlertTransition({required this.animation, required this.child});
+  const _AlertTransition({
+    required this.animation,
+    required this.origin,
+    required this.child,
+  });
 
   final Animation<double> animation;
+  final AlertScaleOrigin? origin;
   final Widget child;
 
   @override
@@ -205,15 +206,24 @@ class _AlertTransitionState extends State<_AlertTransition> {
     _heldScale = status == AnimationStatus.reverse ? _scale : null;
   }
 
+  Widget _scaled(Alignment alignment) => AnimatedBuilder(
+    animation: widget.animation,
+    builder: (_, child) =>
+        Transform.scale(scale: _scale, alignment: alignment, child: child),
+    child: widget.child,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final origin = widget.origin;
     return LiquidGlassFade(
       opacity: widget.animation,
-      child: AnimatedBuilder(
-        animation: widget.animation,
-        builder: (_, child) => Transform.scale(scale: _scale, child: child),
-        child: widget.child,
-      ),
+      child: origin == null
+          ? _scaled(Alignment.center)
+          : LayoutBuilder(
+              builder: (context, constraints) =>
+                  _scaled(origin(context, constraints.biggest)),
+            ),
     );
   }
 }
@@ -319,12 +329,14 @@ class _RenderAlertGlass extends RenderProxyBox {
       _pane.paint(
         context,
         rect,
-        shape: LiquidGlassCorners.circular(AppCorner.alert),
+        shape: LiquidGlassCorners.circular(
+          AppCorner.alert,
+          shadows: _shadows,
+          rim: _rim,
+        ),
         style: _style,
-        shadows: _shadows,
         hold: rect.inflate(_pressGrowth + _pressPull),
         steadyFrost: true,
-        rim: _rim,
       );
       _rim.paintLine(context.canvas, rect, AppCorner.alert);
     }
@@ -734,7 +746,6 @@ class _AlertAction extends StatelessWidget {
                     .copyWith(fontWeight: FontWeight.w500),
           minimumSize: const Size(0, _actionHeight),
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          visualDensity: VisualDensity.standard,
           tapTargetSize: TapTargetSize.shrinkWrap,
           pressLook: PressLook.none,
           ringStandsOff: isDefault,

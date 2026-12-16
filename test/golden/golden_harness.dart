@@ -35,9 +35,7 @@ Future<void> loadGoldenFonts() async {
   ]);
 }
 
-/// Where looping motion starts in every golden. The references were drawn with
-/// the skeleton bars near their dim point; 900 ms reproduces those frames
-/// (any start from about 830 to 1000 ms passes).
+/// Pin the starting phase so looping indicators render the same frame every run.
 void pinGoldenMotion() {
   debugMotionClock = () => _goldenMotionStart;
 }

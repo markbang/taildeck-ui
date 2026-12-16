@@ -60,10 +60,20 @@ class _ActivityIndicatorState extends State<ActivityIndicator>
         debugMotionClock().inMicroseconds %
         _loop.inMicroseconds /
         _loop.inMicroseconds,
-  )..repeat();
+  );
   late final Animation<double> _rise = context.disableAnimations
       ? kAlwaysCompleteAnimation
       : _Rise(_progress, _loop);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.disableAnimations) {
+      _progress.stop();
+    } else if (!_progress.isAnimating) {
+      _progress.repeat();
+    }
+  }
 
   @override
   void dispose() {

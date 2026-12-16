@@ -9,7 +9,6 @@ import '../motion.dart';
 import '../widgets/bottom_sheet.dart';
 import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
-import '../widgets/loading.dart';
 
 /// The model and reasoning level a session runs with.
 typedef ModelSettings = ({String model, String effort});
@@ -84,7 +83,7 @@ class ModelCapsule extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (busy) ...[
-                  const LoadingIndicator(size: 14),
+                  const ActivityIndicator(size: 14),
                   const SizedBox(width: 6),
                 ] else if (failed) ...[
                   GlyphIcon(Glyphs2.bolt, size: 13, color: tint),
@@ -215,7 +214,7 @@ class _ModelPanel extends StatelessWidget {
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Center(
-                        child: LoadingIndicator(
+                        child: ActivityIndicator(
                           size: 22,
                           semanticLabel: l10n.pleaseWait,
                         ),

@@ -63,13 +63,24 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
   RenderSuperSliverList({
     required super.childManager,
     required this.estimateExtent,
-  });
+    bool anchorAtEnd = false,
+  }) : _anchorAtEnd = anchorAtEnd;
 
   @override
   SuperSliverMultiBoxAdaptorElement get childManager =>
       super.childManager as SuperSliverMultiBoxAdaptorElement;
 
   ExtentEstimationProvider estimateExtent;
+
+  bool get anchorAtEnd => _anchorAtEnd;
+  bool _anchorAtEnd;
+  set anchorAtEnd(bool value) {
+    if (_anchorAtEnd == value) {
+      return;
+    }
+    _anchorAtEnd = value;
+    markNeedsLayout();
+  }
 
   ExtentManager get _extentManager => childManager.extentManager;
   SliverConstraints? previousConstraints;
@@ -284,13 +295,19 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
 
     final initialExtent = _totalExtent();
 
+    // Fractional padding before this sliver leaves its paint and scroll
+    // extents a rounding error apart, which must not count as scrolled.
+    final precedingPaintExtent =
+        constraints.viewportMainAxisExtent - constraints.remainingPaintExtent;
+    final isFirstPaintedSliver =
+        precedingPaintExtent.abs() < precisionErrorTolerance;
     final viewportIsScrolled =
-        (constraints.viewportMainAxisExtent -
-                constraints.remainingPaintExtent) <
-            constraints.precedingScrollExtent ||
-        constraints.scrollOffset > 0;
+        constraints.precedingScrollExtent - precedingPaintExtent >
+            precisionErrorTolerance ||
+        constraints.scrollOffset > precisionErrorTolerance;
 
     final anchoredAtEnd =
+        _anchorAtEnd &&
         viewportIsScrolled &&
         (constraints.scrollOffset + constraints.remainingPaintExtent) +
                 precisionErrorTolerance >=
@@ -310,9 +327,14 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
         ? childScrollOffset(firstVisible)
         : null;
 
+    final first = _layoutStart();
+    for (var child = firstChild; child != first; child = childAfter(child!)) {
+      ++leadingGarbage;
+    }
+
     RenderBox? previousChild;
-    int index = firstChild != null ? indexOf(firstChild!) : 0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
+    int index = first != null ? indexOf(first) : 0;
+    for (var child = first; child != null; child = childAfter(child)) {
       if (trailingGarbage > 0) {
         ++trailingGarbage;
       } else {
@@ -435,8 +457,7 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
       final correction = paintExtentOf(box) - previousExtent;
       _shiftLayoutOffsets(childAfter(box), correction);
       if ((!anchoredAtEnd || !layoutState.didAddInitialChild) &&
-          constraints.remainingPaintExtent ==
-              constraints.viewportMainAxisExtent) {
+          isFirstPaintedSliver) {
         scrollCorrection += correction;
       }
 
@@ -603,11 +624,40 @@ class RenderSuperSliverList extends RenderSliverMultiBoxAdaptor {
     childManager.didFinishLayout();
   }
 
+  RenderBox? _layoutStart() {
+    final first = firstChild;
+    if (!_anchorAtEnd ||
+        first == null ||
+        indexOf(lastChild!) - indexOf(first) + 1 == childCount) {
+      return first;
+    }
+
+    RenderBox? start = first;
+    while (start != null && super.childScrollOffset(start) == null) {
+      start = childAfter(start);
+    }
+
+    if (start == first) return first;
+    final from = indexOf(first);
+    final to = indexOf(start ?? lastChild!);
+    visitChildren((child) {
+      final data = child.parentData! as SliverMultiBoxAdaptorParentData;
+      if (data.keptAlive &&
+          data.layoutOffset != null &&
+          data.index! > from &&
+          data.index! < to) {
+        start = first;
+      }
+    });
+    return start;
+  }
+
   RenderBox? _firstWholeVisibleChild() {
     RenderBox? child = firstChild;
     while (child != null) {
       final data = child.parentData! as SliverMultiBoxAdaptorParentData;
-      if ((data.layoutOffset ?? double.negativeInfinity) >=
+      if ((data.layoutOffset ?? double.negativeInfinity) +
+              precisionErrorTolerance >=
           constraints.scrollOffset) {
         return child;
       }

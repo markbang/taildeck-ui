@@ -7,7 +7,6 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
-import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/typography.dart';
 
 class Chip extends StatelessWidget {
@@ -30,6 +29,33 @@ class Chip extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final deletable = onDeleted != null;
     final filled = selected && !deletable;
+    final trailing = deletable ? Glyphs.close : null;
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.subheadline
+                .of(context, emphasized: true)
+                .copyWith(
+                  color: filled ? colorScheme.onPrimary : colorScheme.onSurface,
+                ),
+          ),
+        ),
+        if (trailing != null)
+          GlyphIcon(
+            trailing,
+            size: 16,
+            color: filled
+                ? colorScheme.onPrimary
+                : colorScheme.onSurfaceVariant,
+          ),
+      ],
+    );
     return SizedBox(
       height: TonalButtonSize.section.button,
       child: Card(
@@ -37,34 +63,9 @@ class Chip extends StatelessWidget {
         isSelected: filled,
         fillsSelection: true,
         inert: !deletable && onPressed == null,
-        padding: EdgeInsets.only(left: 16, right: deletable ? 12 : 16),
+        padding: EdgeInsets.only(left: 16, right: trailing != null ? 12 : 16),
         onPressed: onDeleted ?? onPressed,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(
-                      color: filled
-                          ? colorScheme.onPrimary
-                          : colorScheme.onSurface,
-                    ),
-              ),
-            ),
-            if (deletable)
-              GlyphIcon(
-                Glyphs.close,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
-              ),
-          ],
-        ),
+        child: content,
       ),
     );
   }
@@ -214,31 +215,3 @@ double chipLabelWidth(BuildContext context, String label) =>
           ),
         )
         .width;
-
-class MetaChip extends StatelessWidget {
-  final String label;
-
-  const MetaChip({super.key, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
-        shape: AppShape.sm,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.caption2
-              .of(context, emphasized: true)
-              .copyWith(color: colorScheme.onSurfaceVariant),
-        ),
-      ),
-    );
-  }
-}

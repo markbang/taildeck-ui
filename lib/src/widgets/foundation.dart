@@ -10,7 +10,6 @@ import '../services.dart';
 import 'controls.dart';
 import 'pull_to_refresh.dart';
 import 'service_avatar.dart';
-import 'loading.dart';
 import 'header.dart';
 
 /// Room a page leaves at its foot: what floats over it (the navigation dock)
@@ -151,9 +150,9 @@ class _PageBodyState extends State<PageBody> {
                   padding:
                       widget.padding ??
                       EdgeInsets.fromLTRB(
-                        20,
+                        context.listInsets.margin,
                         context.contentTopPadding,
-                        20,
+                        context.listInsets.margin,
                         pageBottomPadding(context) + widget.bottomExtra,
                       ),
                   children: [
@@ -202,6 +201,35 @@ class _PageBodyState extends State<PageBody> {
   }
 }
 
+enum PageIllustration implements Illustration {
+  nodes(Glyphs2.nodes),
+  services(Glyphs2.grid),
+  agents(Glyphs2.agents);
+
+  const PageIllustration(this.glyph);
+
+  @override
+  final Glyph glyph;
+
+  @override
+  bool get isError => false;
+}
+
+class EmptyPage extends StatelessWidget {
+  const EmptyPage({super.key, required this.label, required this.illustration});
+
+  final String label;
+  final Illustration illustration;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: (MediaQuery.sizeOf(context).height * 0.46).clamp(248.0, 460.0),
+      child: NullStatus(label: label, illustration: illustration),
+    );
+  }
+}
+
 class GroupCard extends StatelessWidget {
   const GroupCard({
     super.key,
@@ -244,10 +272,10 @@ class GroupCard extends StatelessWidget {
             ),
           ),
         Card(
-          radius: AppCorner.xl,
+          radius: AppCorner.listGroup,
           padding: EdgeInsets.zero,
           child: ClipRSuperellipse(
-            borderRadius: AppRadius.all(AppCorner.xl),
+            borderRadius: AppRadius.all(AppCorner.listGroup),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: rows,
@@ -418,6 +446,15 @@ class PathBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final direct = node.direct;
+    if (!node.online || (!direct && node.relay == null)) {
+      final l10n = AppLocalizations.of(context);
+      return Text(
+        node.online ? l10n.online : l10n.offline,
+        style: AppTextStyle.caption1
+            .of(context)
+            .copyWith(color: scheme.onSurfaceVariant),
+      );
+    }
     final tint = direct ? scheme.primary : scheme.onSurfaceVariant;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -637,7 +674,7 @@ class ActionPill extends StatelessWidget {
             SizedBox.square(
               dimension: 15,
               child: loading
-                  ? LoadingIndicator(size: 15, color: fg)
+                  ? ActivityIndicator(size: 15, color: fg)
                   : GlyphIcon(glyph, size: 15, color: fg),
             ),
             const SizedBox(width: 6),

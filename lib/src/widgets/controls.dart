@@ -6,7 +6,6 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../l10n.dart';
 import '../motion.dart';
-import 'loading.dart';
 
 /// Material 3's pressed shape: a pill's corners squash to 8 dp while held, on
 /// Compose's default effects spring (230 ms, no bounce). Clipping keeps the
@@ -137,7 +136,7 @@ class _TapFeedbackState extends State<TapFeedback> {
         : widget.child;
     final region = PressRegion(
       onTap: enabled ? widget.onTap : null,
-      onPressedChanged: widget.squish ? _setPressed : null,
+      onPressChange: widget.squish ? _setPressed : null,
       shape: shape,
       fill: widget.fill,
       overlay: PressRegion.pressOverlay,
@@ -157,8 +156,7 @@ class _TapFeedbackState extends State<TapFeedback> {
   }
 }
 
-/// A filled button that swaps its label for a spinner and disables itself
-/// while [loading], then hands the result back to the caller's notice.
+/// Keeps the label visible and disables the button while [loading].
 class LoadingButton extends StatelessWidget {
   const LoadingButton({
     super.key,
@@ -193,7 +191,7 @@ class LoadingButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                LoadingIndicator(size: 18, semanticLabel: l10n.pleaseWait)
+                ActivityIndicator(size: 18, semanticLabel: l10n.pleaseWait)
               else if (glyph != null)
                 GlyphIcon(glyph!, size: 18),
               if (loading || glyph != null) const SizedBox(width: 8),
@@ -306,10 +304,10 @@ class _AnimatedGroupCardState extends State<AnimatedGroupCard>
   @override
   Widget build(BuildContext context) {
     return Card(
-      radius: AppCorner.xl,
+      radius: AppCorner.listGroup,
       padding: EdgeInsets.zero,
       child: ClipRSuperellipse(
-        borderRadius: AppRadius.all(AppCorner.xl),
+        borderRadius: AppRadius.all(AppCorner.listGroup),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

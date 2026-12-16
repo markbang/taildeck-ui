@@ -15,7 +15,6 @@ import '../webview/web_page.dart';
 import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
 import 'service_sheet.dart';
-import '../widgets/loading.dart';
 import '../widgets/net_loading.dart';
 
 class ServicesPage extends StatefulWidget {
@@ -137,19 +136,14 @@ class _ServicesPageState extends State<ServicesPage> {
           NetLoading(
             title: l10n.tailnetWaiting,
             caption: l10n.tailnetWaitingBody,
-            rows: 0,
+            compact: store.all.isNotEmpty,
           ),
           const SizedBox(height: 18),
         ],
-        if (store.all.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 24, 6, 8),
-            child: Text(
-              l10n.noServicesAll,
-              style: AppTextStyle.subheadline
-                  .of(context)
-                  .copyWith(color: context.colorScheme.onSurfaceVariant),
-            ),
+        if (store.all.isEmpty && !backend.tailnetStarting)
+          EmptyPage(
+            label: l10n.noServicesAll,
+            illustration: PageIllustration.services,
           ),
         for (final (index, nodeName) in store.nodes.indexed) ...[
           Reveal(
@@ -174,7 +168,7 @@ class _ServicesPageState extends State<ServicesPage> {
                     trailing: _deleting == service.id
                         ? const SizedBox.square(
                             dimension: 18,
-                            child: LoadingIndicator(size: 18),
+                            child: ActivityIndicator(size: 18),
                           )
                         : PopupAnchor(
                             targetBuilder: (open) => IconButton(

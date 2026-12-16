@@ -9,13 +9,11 @@ import '../data.dart';
 import '../demo/demo.dart';
 import '../l10n.dart';
 import '../glyphs.dart';
-import '../motion.dart';
 import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
 import '../widgets/net_loading.dart';
-import '../widgets/wavy.dart';
 
-class NodesPage extends StatelessWidget {
+class NodesPage extends StatefulWidget {
   const NodesPage({
     super.key,
     required this.onOpenNode,
@@ -35,7 +33,31 @@ class NodesPage extends StatelessWidget {
   final VoidCallback onToggleTheme;
 
   @override
+  State<NodesPage> createState() => _NodesPageState();
+}
+
+class _NodesPageState extends State<NodesPage> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _matches(NodeItem node) => [
+    node.name,
+    node.dns,
+    node.os,
+    ...node.addresses,
+    ...node.tags,
+  ].any((text) => text.toLowerCase().contains(_query));
+
+  @override
   Widget build(BuildContext context) {
+    final onOpenNode = widget.onOpenNode;
+    final onNodeActions = widget.onNodeActions;
     final scheme = context.colorScheme;
     final l10n = AppLocalizations.of(context);
     final backend = BackendScope.of(context);
@@ -49,14 +71,16 @@ class NodesPage extends StatelessWidget {
     final nodes = live
         ? backend.peers
         : (demoData ? demoPeers : const <NodeItem>[]);
-    final online = nodes.where((node) => node.online).toList();
+    final filtered = _query.isEmpty ? nodes : nodes.where(_matches);
+    final online = filtered.where((node) => node.online).toList();
+    final offline = filtered.where((node) => !node.online).toList();
     // Nothing to show yet: the node is coming up, not missing.
     final starting = backend.tailnetStarting;
     return PageBody(
       title: live ? backend.tailnet : (demoData ? demoTailnet : l10n.tabNodes),
       onRefresh: live ? backend.refresh : null,
       trailing: IconButton(
-        onPressed: onToggleTheme,
+        onPressed: widget.onToggleTheme,
         icon: const GlyphIcon(Glyphs2.sun),
         tooltip: AppLocalizations.of(context).theme,
       ),
@@ -65,83 +89,72 @@ class NodesPage extends StatelessWidget {
           InlineNotice(text: l10n.backendUnavailable),
           const SizedBox(height: 14),
         ],
-        SearchField(
-          hintText: l10n.searchNodes,
-          fill: SurfaceLevel.card.colorOf(scheme),
-          onChanged: (_) {},
-        ),
-        const SizedBox(height: 14),
+        if (!starting) ...[
+          SearchField(
+            controller: _search,
+            hintText: l10n.searchNodes,
+            fill: SurfaceLevel.card.colorOf(scheme),
+            autocorrect: false,
+            onChanged: (value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+          ),
+          const SizedBox(height: 14),
+        ],
         if (starting)
           NetLoading(
             title: l10n.tailnetWaiting,
             caption: l10n.tailnetWaitingBody,
           )
-        else if (self case final self?) ...[
+        else if (self case final self? when _query.isEmpty) ...[
           Reveal(
             key: const ValueKey('self-card'),
             child: _SelfCard(
               node: self,
               peers: online,
-              starting:
-                  backend.available &&
-                  (backend.state == BackendState.starting ||
-                      backend.state == BackendState.needsLogin),
               onOpenNode: onOpenNode,
               onNodeActions: onNodeActions,
             ),
           ),
           const SizedBox(height: 14),
         ],
-        if (!starting)
-          Reveal(
-            key: const ValueKey('peer-list'),
-            index: 1,
-            child: nodes.isEmpty
-                ? _EmptyNodes(text: l10n.nodesEmpty)
-                : AnimatedGroupCard(
-                    dividerInset: 60,
-                    children: [
-                      for (final node in nodes)
-                        _PeerRow(
-                          key: ValueKey(node.name),
-                          node: node,
-                          saved: switch (backend.connectionFor(node)) {
-                            final saved? when saved.ready => saved,
-                            _ => null,
-                          },
-                          connecting: connecting.contains(deviceKey(node)),
-                          onTap: () => onOpenNode(node),
-                          onLongPress: onNodeActions == null
-                              ? null
-                              : () => onNodeActions!(node),
-                        ),
-                    ],
-                  ),
+        if (!starting && online.isEmpty && offline.isEmpty)
+          EmptyPage(
+            label: _query.isEmpty ? l10n.nodesEmpty : l10n.noSearchResults,
+            illustration: _query.isEmpty
+                ? PageIllustration.nodes
+                : Illustration.search,
           ),
+        if (!starting)
+          for (final (label, peers) in [
+            (l10n.online, online),
+            (l10n.offline, offline),
+          ])
+            if (peers.isNotEmpty) ...[
+              SectionLabel('$label · ${peers.length}'),
+              Reveal(
+                key: ValueKey(peers.first.online),
+                index: 1,
+                child: AnimatedGroupCard(
+                  children: [
+                    for (final node in peers)
+                      _PeerRow(
+                        key: ValueKey(deviceKey(node)),
+                        node: node,
+                        saved: switch (backend.connectionFor(node)) {
+                          final saved? when saved.ready => saved,
+                          _ => null,
+                        },
+                        connecting: widget.connecting.contains(deviceKey(node)),
+                        onTap: () => onOpenNode(node),
+                        onLongPress: onNodeActions == null
+                            ? null
+                            : () => onNodeActions(node),
+                      ),
+                  ],
+                ),
+              ),
+            ],
       ],
-    );
-  }
-}
-
-class _EmptyNodes extends StatelessWidget {
-  const _EmptyNodes({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      radius: AppCorner.xl,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: AppTextStyle.subheadline
-              .of(context)
-              .copyWith(color: context.colorScheme.onSurfaceVariant),
-        ),
-      ),
     );
   }
 }
@@ -150,7 +163,6 @@ class _SelfCard extends StatelessWidget {
   const _SelfCard({
     required this.node,
     required this.peers,
-    required this.starting,
     required this.onOpenNode,
     this.onNodeActions,
   });
@@ -158,8 +170,6 @@ class _SelfCard extends StatelessWidget {
   final NodeItem node;
   final List<NodeItem> peers;
 
-  /// The node is still coming up: the card runs the wavy progress line.
-  final bool starting;
   final ValueChanged<NodeItem> onOpenNode;
   final ValueChanged<NodeItem>? onNodeActions;
 
@@ -204,18 +214,12 @@ class _SelfCard extends StatelessWidget {
                   ),
                 ),
                 StatusPill(
-                  label: AppLocalizations.of(context).online,
-                  tint: const Color(0xFF3BB273),
+                  label: node.online
+                      ? AppLocalizations.of(context).online
+                      : AppLocalizations.of(context).offline,
+                  tint: node.online ? scheme.success : scheme.onSurfaceVariant,
                 ),
               ],
-            ),
-          ),
-          MotionVisibility(
-            visible: starting,
-            expand: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
-              child: WavyLine(color: scheme.primary, height: 8),
             ),
           ),
           const SizedBox(height: 10),
@@ -248,14 +252,17 @@ class _SelfCard extends StatelessWidget {
                             children: [
                               Connector(isFirst: i == 0),
                               const SizedBox(width: 12),
-                              Text(
-                                peers[i].name,
-                                style: AppTextStyle.subheadline.of(
-                                  context,
-                                  emphasized: true,
+                              Expanded(
+                                child: Text(
+                                  peers[i].name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyle.subheadline.of(
+                                    context,
+                                    emphasized: true,
+                                  ),
                                 ),
                               ),
-                              const Spacer(),
                               GlyphIcon(
                                 Glyphs2.arrowDown,
                                 size: 11,
@@ -379,7 +386,9 @@ class _PeerRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (node.online)
+                    if (connecting)
+                      const ActivityIndicator(size: 18)
+                    else if (node.online)
                       PathBadge(node: node)
                     else
                       Container(

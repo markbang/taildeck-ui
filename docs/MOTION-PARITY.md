@@ -28,8 +28,7 @@ spring needs to settle within 0.1% (what Compose's duration estimate reports).
 | (unused by both) | `Motion.fast()`, `Motion.fadeSlow()` | 0.6 / 800, 1.0 / 800 | — | no call site needs them |
 
 Every Flutter use goes through `context.motionDuration(spec)` (`prism_ui`), so
-reduce-motion makes the duration zero; loops (pulse, spin, ink, wavy, the
-loading dot) stop at their resting phase.
+reduce-motion makes the duration zero; looping indicators stop at rest.
 
 ## Inventory
 
@@ -68,8 +67,8 @@ named; **Missing** = not implemented. The evidence column says which clip in
 | 26 | `Expressive.kt:198`, `HomeScreen.kt:272`, `AgentsUi.kt:289`, `:711`, `NodeScreen.kt:224` | Rows animate into place and collapse when removed | animateItem (fade + placement spring) | `controls.dart:139` `AnimatedGroupCard` (`motion.dart:48` placement) | 已对齐 | no clip shows a row joining or leaving |
 | 27 | `AgentTimeline.kt:244`, `:445` | Tool-group and todo chevrons rotate 180° | `animateFloatAsState` default | `motion.dart:541` `RotatingChevron` (`agent_chat.dart:1887`, `:2146`, `:2251`) | 已对齐 | needs a live agent |
 | 28 | `AgentsUi.kt:977` | Expandable card: the chevron rotates and the content resizes | default | `RotatingChevron` + `AnimatedContentSize` | 已对齐 | needs a live agent |
-| 29 | `HomeScreen.kt:126` | Indeterminate wavy linear progress while the node starts | Material 3 wavy, fade in/out | `nodes.dart:147` `MotionVisibility` + `WavyLine` (`wavy.dart:8`) | 已对齐 | needs a signed-in node |
-| 30 | `AgentDialogs.kt:145`, `AgentExtras.kt:188`, `:591`, `:746`, `:889`, `:971`, `:1000`, `AgentTimeline.kt:202`, `:253`, `AgentsUi.kt:306`, `:694`, `HomeScreen.kt:221`, `NodeScreen.kt:174`, `:205` | The loading indicator: a dot that morphs through seven shapes, turning a quarter each morph | morph every 650 ms on `spring(0.6, 200, 0.1)`, 4.666 s full turn, 38/48 of the box | `loading.dart:113` `LoadingIndicator` (login, nodes, node detail, services, settings, chat, buttons) | 已对齐 | `loading.mp4` |
+| 29 | `HomeScreen.kt:126` | Node startup | Material 3 wavy | `NetLoading` with `ActivityIndicator.page()` | FlClash v0.9.6 | `test/motion_test.dart` |
+| 30 | Login, nodes, services, chat and buttons | Inline activity | Morphing dot | `ActivityIndicator` | FlClash v0.9.6 | `test/motion_test.dart` |
 | 31 | `Expressive.kt:113` | The working badge turns once every 9 s | linear | `shape_badge.dart:61` `ShapeBadge` spin (`9 s`) | 已对齐 | needs herdr |
 | 32 | `Expressive.kt:99` | The badge polygon morphs when the status changes | slow spatial | `shape_badge.dart:55` `ShapeBadge` morph (`BlobShape`) | 已对齐 | blob approximation of the MaterialShapes polygon |
 | 33 | `Expressive.kt:110` | The badge container colour fades on a status change | default effects | `shape_badge.dart:58` | 已对齐 | needs herdr |

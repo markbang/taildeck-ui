@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/deferred_push.dart';
 import 'package:prism_ui/drag_back.dart';
 import 'package:prism_ui/keyboard_inset_hold.dart';
+import 'package:prism_ui/liquid_glass.dart';
 import 'package:prism_ui/page_transition.dart';
+import 'package:prism_ui/route_scope.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -18,6 +19,10 @@ class BaseNavigator {
     }
     return CardPageRoute(builder: (context) => child);
   }
+
+  /// Over the sheet [context] is in, rather than among that sheet's pages.
+  static Future<T?> pushOverSheet<T>(BuildContext context, Widget child) =>
+      sheetNavigatorOf(context).push<T>(_routeOf(context, child));
 
   /// The mobile layout drops a home page's navigator, pages and all, so a
   /// desktop page left open reopens in the mobile form while its opener stays.
@@ -71,71 +76,6 @@ class _DropWatchState extends State<_DropWatch> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The route of the page [context] is on and, for a page in a sheet, the
-/// routes of the sheets carrying it.
-Iterable<ModalRoute<Object?>> routesCarrying(BuildContext context) sync* {
-  var route = ModalRoute.of(context);
-  while (route != null) {
-    yield route;
-    final navigator = route.navigator;
-    if (navigator == null ||
-        !navigator.mounted ||
-        navigator.widget is! SheetPagesNavigator) {
-      return;
-    }
-    route = ModalRoute.of(navigator.context);
-  }
-}
-
-Future<void> whenRouteSettled(BuildContext context) async {
-  final routes = routesCarrying(context).toList();
-  for (final route in routes) {
-    await _whenSettled(route);
-  }
-}
-
-bool isRouteArriving(BuildContext context) => routesCarrying(
-  context,
-).any((route) => route.offstage || (route.animation?.isAnimating ?? false));
-
-/// Completes once the route [context] is on stops moving under the route
-/// above it, as while that route still leaves after its pop.
-Future<void> whenRouteUncovered(BuildContext context) async {
-  final animation = ModalRoute.of(context)?.secondaryAnimation;
-  if (animation != null) {
-    await _whenStill(animation);
-  }
-}
-
-Future<void> _whenSettled(ModalRoute<Object?> route) async {
-  // HeroController builds a pushed route offstage for its first frame, with
-  // the animation pinned to completed, so it only tells the truth after that.
-  while (route.offstage && route.isActive) {
-    await SchedulerBinding.instance.endOfFrame;
-  }
-  final animation = route.animation;
-  if (animation != null) {
-    await _whenStill(animation);
-  }
-}
-
-Future<void> _whenStill(Animation<double> animation) {
-  if (!animation.isAnimating) {
-    return Future.value();
-  }
-  final completer = Completer<void>();
-  void handleStatus(AnimationStatus status) {
-    if (status.isAnimating) {
-      return;
-    }
-    animation.removeStatusListener(handleStatus);
-    completer.complete();
-  }
-
-  animation.addStatusListener(handleStatus);
-  return completer.future;
-}
-
 /// A navigator's first page: it never animates itself, and a card route pushed
 /// over it drives how it recedes through its delegated transition.
 class RootPage<T> extends Page<T> {
@@ -177,7 +117,99 @@ class _RootPageRoute<T> extends PageRoute<T> {
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: (settings as RootPage<T>).child,
+      child: _StillUnderSheet(
+        cover: sheetCoverOfRoute(this),
+        child: scopePageRoute(this, (settings as RootPage<T>).child),
+      ),
+    );
+  }
+}
+
+/// A card route's snapshot under a moving sheet, for a page that has none.
+class _StillUnderSheet extends StatefulWidget {
+  const _StillUnderSheet({required this.cover, required this.child});
+
+  final SheetCover cover;
+  final Widget child;
+
+  @override
+  State<_StillUnderSheet> createState() => _StillUnderSheetState();
+}
+
+class _StillUnderSheetState extends State<_StillUnderSheet> {
+  final _snapshot = SnapshotController();
+  var _glass = false;
+  var _touched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen(widget.cover);
+  }
+
+  void _listen(SheetCover cover) {
+    cover.addStatusListener(_handleCoverStatus);
+    cover.betweenDetents.addListener(_update);
+  }
+
+  void _unlisten(SheetCover cover) {
+    cover.removeStatusListener(_handleCoverStatus);
+    cover.betweenDetents.removeListener(_update);
+  }
+
+  @override
+  void didUpdateWidget(_StillUnderSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cover != widget.cover) {
+      _unlisten(oldWidget.cover);
+      _listen(widget.cover);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _glass = LiquidGlassScope.of(context);
+  }
+
+  void _update() {
+    _snapshot.allowSnapshotting = widget.cover.snapshotsPage(
+      glass: _glass,
+      touched: _touched,
+    );
+  }
+
+  void _handleCoverStatus(AnimationStatus _) {
+    _touched = false;
+    _update();
+  }
+
+  void _handleTouch(PointerEvent _) {
+    _touched = true;
+    _update();
+  }
+
+  @override
+  void dispose() {
+    _unlisten(widget.cover);
+    _snapshot.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _update();
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _handleTouch,
+      onPointerSignal: _handleTouch,
+      onPointerPanZoomStart: _handleTouch,
+      child: SnapshotWidget(
+        controller: _snapshot,
+        mode: SnapshotMode.permissive,
+        autoresize: true,
+        child: widget.child,
+      ),
     );
   }
 }
@@ -203,7 +235,7 @@ class FadePageRoute<T> extends PageRoute<T>
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: KeyboardInsetHold(child: builder(context)),
+      child: KeyboardInsetHold(child: scopePageRoute(this, builder(context))),
     );
   }
 
@@ -244,15 +276,11 @@ class CardPageRoute<T> extends PageRoute<T>
   set offstage(bool value) {}
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
+  Widget buildCardPage(BuildContext context) {
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: KeyboardInsetHold(child: builder(context)),
+      child: KeyboardInsetHold(child: scopePageRoute(this, builder(context))),
     );
   }
 }

@@ -46,7 +46,10 @@ class _SelectRowState<T> extends State<SelectRow<T>> {
         .firstOrNull;
     final shown = current?.$2 ?? '—';
     final row = DecorationListItem(
-      contentPadding: const EdgeInsets.only(left: 16, right: 8),
+      contentPadding: EdgeInsetsDirectional.only(
+        start: context.listInsets.leading,
+        end: context.listInsets.trailing - SelectValueButton.endInset,
+      ),
       leading: widget.glyph == null ? null : GlyphIcon(widget.glyph!),
       title: Text(widget.label),
       subtitle: widget.subtitle == null ? null : Text(widget.subtitle!),

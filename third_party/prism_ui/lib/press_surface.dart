@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/card_surface.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/focus.dart';
-import 'package:prism_ui/press_region.dart';
-import 'package:prism_ui/ripple.dart';
+import 'package:prism_ui/press_sparkle.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 
@@ -30,7 +30,6 @@ class PressSurface extends StatefulWidget {
     this.minimum = const BoxConstraints(),
     this.tapTarget = Size.zero,
     this.onPressed,
-    this.squish = false,
     this.inert = false,
     this.selected = false,
     this.statesController,
@@ -41,6 +40,11 @@ class PressSurface extends StatefulWidget {
     this.clipsChild = false,
     required this.child,
   });
+
+  static const lookMotion = (
+    duration: Duration(milliseconds: 200),
+    curve: Curves.fastOutSlowIn,
+  );
 
   final Color fill;
   final OutlinedBorder shape;
@@ -62,9 +66,6 @@ class PressSurface extends StatefulWidget {
   final BoxConstraints minimum;
   final Size tapTarget;
   final VoidCallback? onPressed;
-
-  /// Squashes the corners while held, as a Material 3 Expressive button does.
-  final bool squish;
 
   /// Ignores presses in the enabled colors, so toggling it animates nothing.
   final bool inert;
@@ -92,19 +93,13 @@ class _PressSurfaceState extends State<PressSurface>
     with TickerProviderStateMixin {
   // UIScrollView holds a touch this long before a cell highlights.
   static const _revealDelay = Duration(milliseconds: 150);
-  static const _lookDuration = Duration(milliseconds: 200);
   static const _tintRelease = Duration(milliseconds: 250);
-  static const _highlightRelease = Duration(milliseconds: 100);
-  // Material's ink fades its state layer in and out in 15 ms, linear.
-  static const _inkFade = Duration(milliseconds: 15);
-
-  /// Compose's default effects spring (damping 1, stiffness 1600) settles in
-  /// 230 ms, which is how long a pressed button takes to squash.
-  static const fadeSquishDuration = Duration(milliseconds: 230);
+  static const _inkFade = Duration(milliseconds: 200);
 
   late final _tap = _PressTapRecognizer(debugOwner: this)
     ..onTapDown = _handleTapDown
     ..onTap = _handleTap
+    ..onTapCancel = _cancelPress
     ..onRejected = _cancelPress;
   late final _actions = <Type, Action<Intent>>{
     ActivateIntent: CallbackAction<ActivateIntent>(
@@ -114,9 +109,7 @@ class _PressSurfaceState extends State<PressSurface>
       onInvoke: (_) => _activate(),
     ),
   };
-  late final _ripple = PressRipple(vsync: this);
-  // Compose morphs a button's shape on the default effects spring.
-  late final _squish = AnimationController(vsync: this);
+  final _sparkles = PressSparkles();
   bool _inking = false;
   bool _inkHeld = false;
   AnimationController? _press;
@@ -129,12 +122,31 @@ class _PressSurfaceState extends State<PressSurface>
   bool _focused = false;
   bool _watchingKeys = false;
 
+  ValueListenable<TickerModeData>? _tickerMode;
+
   bool get _enabled => widget.onPressed != null && !widget.inert;
 
   @override
   void initState() {
     super.initState();
     widget.statesController?.update(WidgetState.disabled, !_enabled);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerMode = TickerMode.getValuesNotifier(context);
+    if (tickerMode != _tickerMode) {
+      _tickerMode?.removeListener(_dropSparklesWhenHidden);
+      _tickerMode = tickerMode..addListener(_dropSparklesWhenHidden);
+    }
+  }
+
+  // A covered page's sparkle would freeze midway and resume on its return.
+  void _dropSparklesWhenHidden() {
+    if (!_tickerMode!.value.enabled) {
+      _sparkles.clear();
+    }
   }
 
   @override
@@ -156,11 +168,12 @@ class _PressSurfaceState extends State<PressSurface>
   void dispose() {
     _reveal?.cancel();
     _stopWatchingKeys();
+    _tickerMode?.removeListener(_dropSparklesWhenHidden);
     _tap
+      ..onTapCancel = null
       ..onRejected = null
       ..dispose();
-    _ripple.dispose();
-    _squish.dispose();
+    _sparkles.dispose();
     _press?.dispose();
     _lookCurve?.dispose();
     _lookMotion?.dispose();
@@ -174,15 +187,8 @@ class _PressSurfaceState extends State<PressSurface>
     _pointer = event.pointer;
     _tap.addPointer(event);
     _inking = widget.look == PressLook.ink;
-    // The tap reports down once no scroll can claim the touch: at once
-    // outside a scroll view, after kPressTimeout or on release inside one.
-    if (widget.look == PressLook.highlight) {
-      return;
-    }
+    if (widget.look == PressLook.highlight) return;
     if (_inking) {
-      _ripple
-        ..still = context.disableAnimations
-        ..press(event.localPosition);
       if (event.kind == PointerDeviceKind.mouse) {
         _fadeInInk();
       }
@@ -198,7 +204,6 @@ class _PressSurfaceState extends State<PressSurface>
   void _handlePointerEnd(PointerEvent event) {
     if (event.pointer == _pointer) {
       _pointer = null;
-      _ripple.release();
     }
   }
 
@@ -227,15 +232,23 @@ class _PressSurfaceState extends State<PressSurface>
     if (!_inking) {
       return;
     }
+    if (_sparkling) {
+      _sparkles.start(
+        details.localPosition,
+        vsync: this,
+        timing: context.motionDuration,
+      );
+    }
     _fadeInInk();
   }
+
+  bool get _sparkling => defaultTargetPlatform == TargetPlatform.android;
 
   void _fadeInInk() {
     if (_inkHeld) {
       return;
     }
     _inkHeld = true;
-    _squash(true);
     if (_press == null) {
       setState(() => _press = AnimationController(vsync: this));
     }
@@ -252,11 +265,8 @@ class _PressSurfaceState extends State<PressSurface>
     if (!_enabled) {
       return;
     }
-    if (widget.look == PressLook.ink) {
-      _ripple
-        ..still = context.disableAnimations
-        ..press(Offset.zero)
-        ..release();
+    if (widget.look == PressLook.ink && _sparkling) {
+      _sparkles.start(null, vsync: this, timing: context.motionDuration);
     } else {
       _showPress();
       _releasePress();
@@ -274,7 +284,6 @@ class _PressSurfaceState extends State<PressSurface>
 
   void _showPress() {
     _reveal = null;
-    _squash(true);
     final press = _press;
     if (press == null) {
       setState(() => _press = AnimationController(vsync: this, value: 1));
@@ -284,19 +293,8 @@ class _PressSurfaceState extends State<PressSurface>
     widget.statesController?.update(WidgetState.pressed, true);
   }
 
-  void _squash(bool pressed) {
-    if (!widget.squish) {
-      return;
-    }
-    final still = context.disableAnimations;
-    _squish.duration = still ? Duration.zero : fadeSquishDuration;
-    pressed ? _squish.forward() : _squish.reverse();
-  }
-
   void _releasePress() {
     _inkHeld = false;
-    _ripple.release();
-    _squash(false);
     _reveal?.cancel();
     _reveal = null;
     final press = _press;
@@ -309,20 +307,17 @@ class _PressSurfaceState extends State<PressSurface>
       _cancelPress();
       return;
     }
-    final release = switch (widget.look) {
+    final ink = widget.look == PressLook.ink;
+    final duration = switch (widget.look) {
+      PressLook.highlight => const Duration(milliseconds: 100),
       PressLook.ink => _inkFade,
-      PressLook.highlight => _highlightRelease,
       _ => _tintRelease,
     };
     press
         .animateTo(
           0,
-          duration: context.motionDuration(release),
-          curve: switch (widget.look) {
-            PressLook.ink => Curves.linear,
-            PressLook.highlight => Curves.easeOut,
-            _ => Curves.easeInOut,
-          },
+          duration: context.motionDuration(duration),
+          curve: ink ? Curves.linear : Curves.easeInOut,
         )
         .whenCompleteOrCancel(() {
           if (mounted && press.value == 0) {
@@ -339,7 +334,6 @@ class _PressSurfaceState extends State<PressSurface>
     _reveal?.cancel();
     _reveal = null;
     _press?.value = 0;
-    _squash(false);
     widget.statesController?.update(WidgetState.pressed, false);
   }
 
@@ -396,9 +390,12 @@ class _PressSurfaceState extends State<PressSurface>
       foreground: Color.lerp(from.foreground, current.foreground, progress),
     );
     final motion = _lookMotion ??= AnimationController(vsync: this);
-    _lookCurve ??= CurvedAnimation(parent: motion, curve: Curves.fastOutSlowIn);
+    _lookCurve ??= CurvedAnimation(
+      parent: motion,
+      curve: PressSurface.lookMotion.curve,
+    );
     motion
-      ..duration = context.motionDuration(_lookDuration)
+      ..duration = context.motionDuration(PressSurface.lookMotion.duration)
       ..forward(from: 0);
   }
 
@@ -432,13 +429,14 @@ class _PressSurfaceState extends State<PressSurface>
       previousSide: previousLook.side,
       transition: transition,
       pressed: _press ?? kAlwaysDismissedAnimation,
-      squish: _squish,
       hover: widget.showsHover && widget.look != PressLook.none
           ? colorScheme.onSurface.withValues(alpha: _hoverAlpha)
           : const Color(0x00000000),
-      ripple: _ripple,
+      sparkles: _sparkles,
       inkColor: widget.look == PressLook.highlight
-          ? pressHighlightOf(colorScheme.brightness)
+          ? (colorScheme.brightness == Brightness.dark
+              ? const Color(0x40CCCCCC)
+              : const Color(0x66BCBCBC))
           : (widget.inkColor ?? widget.foreground ?? colorScheme.onSurface)
                 .withValues(alpha: _inkAlpha),
       look: widget.look,

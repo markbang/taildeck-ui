@@ -21,12 +21,15 @@ Taildeck 各个页面的行为约定：按下是什么样子、请求执行时�
 ```dart
 TapFeedback(
   onTap: open,
-  scale: true,             // 玻璃胶囊或 chip
+  squish: true,            // 玻璃胶囊或 chip
   child: /* row */,
 )
 ```
 
 ## 异步操作
+
+首次加载用 `ActivityIndicator.page()`。已有内容时保留列表，在上方用小号
+`ActivityIndicator` 表示刷新。只有请求结束且确实没有内容时才显示 `NullStatus`。
 
 发起工作的按钮必须在按下的同一帧给出反馈：
 

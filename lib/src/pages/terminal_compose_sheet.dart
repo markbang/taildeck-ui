@@ -145,9 +145,6 @@ class _ComposeSheetState extends State<_ComposeSheet> {
               style: mono,
               decoration: InputDecoration.collapsed(
                 hintText: l10n.terminalComposeHint,
-                hintStyle: mono.copyWith(
-                  color: palette.dim.withValues(alpha: 0.8),
-                ),
               ),
             ),
           ),

@@ -26,7 +26,7 @@ Compose 用弹簧。Flutter 的 `AnimationController` 需要时长和曲线，�
 | （两边都未使用） | `Motion.fast()`、`Motion.fadeSlow()` | 0.6 / 800、1.0 / 800 | — | 没有调用点需要 |
 
 Flutter 侧全部走 `context.motionDuration(spec)`（`prism_ui`），因此系统开启
-“减少动态效果”时长归零；循环动效（脉冲、旋转、输入点、波浪、载入圆点）停在静止相位。
+“减少动态效果”时长归零；循环载入动画停在静止相位。
 
 ## 清单
 
@@ -64,8 +64,8 @@ Flutter 侧全部走 `context.motionDuration(spec)`（`prism_ui`），因此系�
 | 26 | `Expressive.kt:198`, `HomeScreen.kt:272`, `AgentsUi.kt:289`, `:711`, `NodeScreen.kt:224` | 列表行加入时归位、移除时收起 | animateItem（淡入 + 归位弹簧） | `controls.dart:139` `AnimatedGroupCard` (`motion.dart:48` placement) | 已对齐 | 没有片段拍到行的加入或移除 |
 | 27 | `AgentTimeline.kt:244`, `:445` | 工具组与待办箭头旋转 180° | `animateFloatAsState` 默认 | `motion.dart:541` `RotatingChevron` (`agent_chat.dart:1887`, `:2146`, `:2251`) | 已对齐 | 需要在线 Agent |
 | 28 | `AgentsUi.kt:977` | 可展开卡片：箭头旋转、内容改变高度 | 默认 | `RotatingChevron` + `AnimatedContentSize` | 已对齐 | 需要在线 Agent |
-| 29 | `HomeScreen.kt:126` | 节点启动时的波浪线性进度 | Material 3 波浪，淡入淡出 | `nodes.dart:147` `MotionVisibility` + `WavyLine` (`wavy.dart:8`) | 已对齐 | 需要已登录节点 |
-| 30 | `AgentDialogs.kt:145`, `AgentExtras.kt:188`, `:591`, `:746`, `:889`, `:971`, `:1000`, `AgentTimeline.kt:202`, `:253`, `AgentsUi.kt:306`, `:694`, `HomeScreen.kt:221`, `NodeScreen.kt:174`, `:205` | 载入指示：在不同形状间变形的圆点，每次变一个直角 | 每 650 ms 变一次（`spring(0.6, 200, 0.1)`），4.666 s 转一圈，占容器 38/48 | `loading.dart:113` `LoadingIndicator`（登录、节点、节点详情、服务、设置、聊天、按钮） | 已对齐 | `loading.mp4` |
+| 29 | `HomeScreen.kt:126` | 节点启动 | Material 3 波浪 | `NetLoading` 使用 `ActivityIndicator.page()` | FlClash v0.9.6 | `test/motion_test.dart` |
+| 30 | 登录、节点、服务、聊天、按钮 | 行内加载 | 变形圆点 | `ActivityIndicator` | FlClash v0.9.6 | `test/motion_test.dart` |
 | 31 | `Expressive.kt:113` | 工作中的徽标每 9 秒转一圈 | 线性 | `shape_badge.dart:61` `ShapeBadge` spin (`9 s`) | 已对齐 | 需要 herdr |
 | 32 | `Expressive.kt:99` | 状态变化时徽标多边形变形 | 慢空间 | `shape_badge.dart:55` `ShapeBadge` morph (`BlobShape`) | 已对齐 | 用 blob 近似 MaterialShapes 多边形 |
 | 33 | `Expressive.kt:110` | 徽标底色随状态淡变 | 默认淡入 | `shape_badge.dart:58` | 已对齐 | 需要 herdr |

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
@@ -8,9 +9,7 @@ const fadeTabCurve = Curves.easeInOut;
 
 final _sinceStart = Stopwatch()..start();
 
-/// Where looping motion starts: a loop that begins later picks up the same
-/// phase as one already running, so bars and spinners move in step. Tests pin
-/// it so every golden frame is the same from run to run.
+/// A shared start phase for looping indicators, pinned in golden tests.
 Duration Function() debugMotionClock = () => _sinceStart.elapsed;
 
 /// Plays [spring] over the first [seconds] of an animation, easing out the
@@ -30,10 +29,20 @@ class SpringCurve extends Curve {
 }
 
 Duration frameIntervalOf(BuildContext context) {
-  final rate = View.maybeOf(context)?.display.refreshRate ?? 0;
+  final rate = _refreshRateOf(View.maybeOf(context));
   return rate > 0
       ? Duration(microseconds: Duration.microsecondsPerSecond ~/ rate)
       : Duration.zero;
+}
+
+// FlutterView.display throws while the engine has no display under the view's
+// id, as after a monitor sleeps, is unplugged or is switched.
+double _refreshRateOf(FlutterView? view) {
+  try {
+    return view?.display.refreshRate ?? 0;
+  } on Error {
+    return 0;
+  }
 }
 
 /// Ends [simulation] at [end], where a controller would hold an overshoot.

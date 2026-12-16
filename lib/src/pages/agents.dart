@@ -269,14 +269,9 @@ class _AgentsPageState extends State<AgentsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (herdr.agents.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 24, 6, 8),
-                child: Text(
-                  l10n.herdrNoAgents,
-                  style: AppTextStyle.subheadline
-                      .of(context)
-                      .copyWith(color: context.colorScheme.onSurfaceVariant),
-                ),
+              EmptyPage(
+                label: l10n.herdrNoAgents,
+                illustration: PageIllustration.agents,
               )
             else
               for (final (index, group) in _groups(herdr.agents).indexed) ...[
@@ -544,8 +539,8 @@ class _NewAgentFab extends StatelessWidget {
   final scheme = context.colorScheme;
   return switch (status) {
     HerdrStatus.working => (l10n.working, scheme.primary),
-    HerdrStatus.blocked => (l10n.blocked, const Color(0xFFE3B341)),
-    HerdrStatus.done => (l10n.done, const Color(0xFF3BB273)),
+    HerdrStatus.blocked => (l10n.blocked, scheme.warning),
+    HerdrStatus.done => (l10n.done, scheme.success),
     HerdrStatus.idle => (l10n.idle, scheme.onSurfaceVariant),
     HerdrStatus.unknown => ('—', scheme.onSurfaceVariant),
   };
@@ -672,7 +667,7 @@ class _DemoAgentRow extends StatelessWidget {
     final (label, tint) = switch (agent.state) {
       DemoAgentState.working => (l10n.working, scheme.primary),
       DemoAgentState.idle => (l10n.idle, scheme.onSurfaceVariant),
-      DemoAgentState.done => (l10n.done, const Color(0xFF3BB273)),
+      DemoAgentState.done => (l10n.done, scheme.success),
     };
     final task = agent.demoTask == null
         ? agent.task

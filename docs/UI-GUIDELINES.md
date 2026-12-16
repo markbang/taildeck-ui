@@ -26,12 +26,16 @@ A row that starts a request adds a fifth: loading.
 ```dart
 TapFeedback(
   onTap: open,
-  scale: true,             // glass pill or chip
+  squish: true,            // glass pill or chip
   child: /* row */,
 )
 ```
 
 ## Async actions
+
+Use `ActivityIndicator.page()` for the first load. Keep saved content visible
+and show a compact `ActivityIndicator` above it while refreshing. Only show
+`NullStatus` when the request has finished and there is nothing to display.
 
 A button that starts work must say so in the same frame it is pressed:
 

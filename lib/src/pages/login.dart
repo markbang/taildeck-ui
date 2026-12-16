@@ -15,7 +15,6 @@ import '../splash.dart';
 import '../widgets/controls.dart';
 import '../widgets/entry_row.dart';
 import '../widgets/foundation.dart';
-import '../widgets/loading.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.onSignedIn, this.onCancel});
@@ -272,7 +271,7 @@ class _LoginPageState extends State<LoginPage> {
                   style: AppTextStyle.body.of(context, emphasized: true),
                 ),
               ),
-              const LoadingIndicator(size: 20),
+              const ActivityIndicator(size: 20),
             ],
           ),
           const SizedBox(height: 10),
@@ -367,7 +366,7 @@ class _Choices extends StatelessWidget {
                 trailing: busy
                     ? const SizedBox.square(
                         dimension: 16,
-                        child: LoadingIndicator(size: 16),
+                        child: ActivityIndicator(size: 16),
                       )
                     : GlyphIcon(
                         Glyphs.chevronForward,
@@ -414,7 +413,6 @@ class _Choices extends StatelessWidget {
                             ),
                         decoration: InputDecoration.collapsed(
                           hintText: l10n.pasteKey,
-                          hintStyle: context.listCaptionStyle,
                         ),
                       ),
                     ),

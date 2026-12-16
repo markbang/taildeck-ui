@@ -97,7 +97,6 @@ class _LogsPageState extends State<LogsPage> {
             NetLoading(
               title: l10n.tailnetWaiting,
               caption: l10n.logsWaitingNode,
-              rows: 0,
             )
           else
             Card(

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -65,7 +66,7 @@ class PageBar extends StatelessWidget {
                   const SizedBox(width: 16),
                   IconButton(
                     onPressed: back,
-                    icon: GlyphIcon(Glyphs.backFor(Theme.of(context).platform)),
+                    icon: GlyphIcon(Glyphs.backFor(defaultTargetPlatform)),
                     tooltip: l10n.back,
                   ),
                   const SizedBox(width: 16),

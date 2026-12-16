@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taildeck_ui/src/demo/demo_herdr.dart';
 import 'package:taildeck_ui/src/pages/agent_chat.dart';
-import 'package:taildeck_ui/src/widgets/loading.dart';
+import 'package:prism_ui/prism_ui.dart' show ActivityIndicator;
 
 import 'golden/golden_harness.dart';
 
@@ -61,12 +61,12 @@ void main() {
       tester.getSemantics(_capsule).getSemanticsData().label,
       'Switching to Sonnet…',
     );
-    expect(_inCapsule(find.byType(LoadingIndicator)), findsOneWidget);
+    expect(_inCapsule(find.byType(ActivityIndicator)), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Next turn uses Sonnet'), findsOneWidget);
-    expect(_inCapsule(find.byType(LoadingIndicator)), findsNothing);
+    expect(_inCapsule(find.byType(ActivityIndicator)), findsNothing);
     expect(_inCapsule(find.text('Sonnet 4.5')), findsOneWidget);
     await _close(tester);
   });
@@ -74,7 +74,7 @@ void main() {
   testWidgets('a failed switch says so and keeps the model', (tester) async {
     await _open(tester, failModel: true);
     await _pickSonnet(tester);
-    expect(_inCapsule(find.byType(LoadingIndicator)), findsOneWidget);
+    expect(_inCapsule(find.byType(ActivityIndicator)), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 600));
@@ -83,7 +83,7 @@ void main() {
       findsOneWidget,
     );
     expect(_inCapsule(find.text('Opus 4.1')), findsOneWidget);
-    expect(_inCapsule(find.byType(LoadingIndicator)), findsNothing);
+    expect(_inCapsule(find.byType(ActivityIndicator)), findsNothing);
     expect(
       tester.getSemantics(_capsule).getSemanticsData().value,
       'Switch failed',

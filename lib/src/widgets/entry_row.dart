@@ -175,48 +175,56 @@ class _EntryRowState extends State<EntryRow> {
         textAlign: multiline ? TextAlign.start : TextAlign.end,
         onChanged: widget.onChanged,
         style: style,
-        decoration: InputDecoration.collapsed(
-          hintText: widget.hintText,
-          hintStyle: style.copyWith(color: scheme.onSurfaceVariant.opacity50),
-        ),
+        decoration: InputDecoration.collapsed(hintText: widget.hintText),
       ),
     );
     final label = ExcludeSemantics(
       child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
     final error = widget.errorText;
-    return DecorationListItem(
-      contentPadding: EdgeInsets.only(left: 16, right: hasSuggestions ? 4 : 16),
-      horizontalTitleGap: hasSuggestions ? 0 : null,
-      title: multiline
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [label, const SizedBox(height: 8), field],
-              ),
-            )
-          : Row(
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _labelMaxWidth),
-                  child: label,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _focused
+            ? scheme.primary.withValues(alpha: 0.08)
+            : const Color(0x00000000),
+      ),
+      position: DecorationPosition.foreground,
+      child: DecorationListItem(
+        contentPadding: EdgeInsets.only(
+          left: 16,
+          right: hasSuggestions ? 4 : 16,
+        ),
+        horizontalTitleGap: hasSuggestions ? 0 : null,
+        title: multiline
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [label, const SizedBox(height: 8), field],
                 ),
-                const SizedBox(width: 16),
-                Expanded(child: field),
-              ],
-            ),
-      subtitle: error == null
-          ? null
-          : Text(
-              error,
-              style: AppTextStyle.footnote
-                  .of(context)
-                  .copyWith(color: scheme.error),
-            ),
-      trailing: hasSuggestions ? _suggestions() : null,
-      focused: _focused,
-      onPressed: widget.enabled ? _focus.requestFocus : null,
+              )
+            : Row(
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _labelMaxWidth),
+                    child: label,
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: field),
+                ],
+              ),
+        subtitle: error == null
+            ? null
+            : Text(
+                error,
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: scheme.error),
+              ),
+        trailing: hasSuggestions ? _suggestions() : null,
+        invalid: error != null,
+        onPressed: widget.enabled ? _focus.requestFocus : null,
+      ),
     );
   }
 }

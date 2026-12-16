@@ -117,7 +117,7 @@ lib/src/
 ## 运行
 
 ```bash
-flutter --version           # CI 使用的是 Flutter 3.47.9
+flutter --version           # CI 使用的是 Flutter 3.50.3
 flutter pub get
 flutter run -d web-server --web-port 8099
 ```
@@ -187,6 +187,5 @@ M0–M4 已落地：原生桥接与终端 FFI、SSH 会话、服务与网关、h
 
 ## 许可
 
-prism_ui 与 Taildeck 均为 GPL-3.0，本重设计沿用该许可。`third_party/prism_ui` 是 vendored 的 0.1.2，附带
-三处本地修改：一处 Web 修复（`SceneBuilder.pushClipRSuperellipse` 需要显式 `clipBehavior`）、「减少动态效果」支持
-（侧边栏、Dock、弹层和菜单在 `MediaQuery.disableAnimations` 下即时到位），以及 `motion.dart` 里的 `debugMotionClock`：骨架屏和转圈从它读取起始相位，使 golden 可以固定相位（生产环境保持进程计时器）。
+Flutter 客户端采用 GPL-3.0。`third_party/prism_ui` 使用与 FlClash v0.9.6 相同的 0.1.3（`be31102`）。
+本地修改包括 Web 裁剪兼容、菜单收起效果、减少动态效果，以及用于固定加载与骨架动画起始帧的共享时钟。详见 [NOTICE](NOTICE)。

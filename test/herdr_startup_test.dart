@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart' show PrismApp;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taildeck_ui/src/agents_phase.dart';
 import 'package:taildeck_ui/src/backend.dart';
@@ -193,15 +194,13 @@ class _MemoryStorage implements BackendStorage {
 
 Widget _nodesApp(TaildeckBackend backend) => MediaQuery(
   data: const MediaQueryData(size: Size(414, 896)),
-  child: MaterialApp(
+  child: PrismApp(
     locale: const Locale('en'),
     localizationsDelegates: const [AppLocalizations.delegate],
     supportedLocales: const [Locale('en'), Locale('zh')],
     home: BackendScope(
       backend: backend,
-      child: Scaffold(
-        body: NodesPage(onOpenNode: (_) {}, onToggleTheme: () {}),
-      ),
+      child: NodesPage(onOpenNode: (_) {}, onToggleTheme: () {}),
     ),
   ),
 );
@@ -210,16 +209,13 @@ Widget _nodesApp(TaildeckBackend backend) => MediaQuery(
 /// only ticks the tab on screen, which is how the page knows it was opened.
 Widget _app(TaildeckBackend backend, {bool live = true}) => MediaQuery(
   data: const MediaQueryData(size: Size(414, 896)),
-  child: MaterialApp(
+  child: PrismApp(
     locale: const Locale('en'),
     localizationsDelegates: const [AppLocalizations.delegate],
     supportedLocales: const [Locale('en'), Locale('zh')],
     home: BackendScope(
       backend: backend,
-      child: TickerMode(
-        enabled: live,
-        child: const Scaffold(body: AgentsPage()),
-      ),
+      child: TickerMode(enabled: live, child: const AgentsPage()),
     ),
   ),
 );
@@ -423,6 +419,34 @@ void main() {
       expect(bridge.herdrDials, 1);
       backend.dispose();
     });
+
+    testWidgets(
+      'node search filters by name or IP and clears back to the list',
+      (tester) async {
+        final backend = signedIn(_FakeBridge());
+        await backend.init();
+        addTearDown(backend.dispose);
+        await tester.pumpWidget(_nodesApp(backend));
+        await tester.pumpAndSettle();
+        final input = find.byType(EditableText);
+        for (final query in ['  BANGWU ', '100.64.0.2']) {
+          await tester.enterText(input, query);
+          await tester.pumpAndSettle();
+          expect(find.text('bangwu'), findsOneWidget);
+          expect(find.text('This device · 100.64.0.1'), findsNothing);
+          expect(find.text('Relay'), findsNothing);
+        }
+        await tester.enterText(input, 'missing');
+        await tester.pumpAndSettle();
+        expect(find.text('No results'), findsOneWidget);
+        expect(find.text('No nodes yet.'), findsNothing);
+        await tester.enterText(input, '');
+        await tester.pumpAndSettle();
+        expect(find.text('This device · 100.64.0.1'), findsOneWidget);
+        expect(find.text('100.64.0.2'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
     testWidgets('the node page waits instead of drawing localhost', (
       tester,

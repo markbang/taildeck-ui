@@ -15,6 +15,7 @@ class SelectValueButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   static const maxWidth = 160.0;
+  static const endInset = 8.0 + 5.7;
 
   @override
   Widget build(BuildContext context) {
@@ -29,11 +30,13 @@ class SelectValueButton extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: maxWidth),
-            child: PopupValueText(
-              label,
-              alignment: AlignmentDirectional.centerEnd,
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: maxWidth),
+              child: PopupValueText(
+                label,
+                alignment: AlignmentDirectional.centerEnd,
+              ),
             ),
           ),
           const GlyphIcon(Glyphs.picker),

@@ -19,7 +19,6 @@ import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
 import '../widgets/shape_badge.dart';
 import 'service_sheet.dart';
-import '../widgets/loading.dart';
 
 class NodeDetailPage extends StatefulWidget {
   const NodeDetailPage({
@@ -471,7 +470,7 @@ class _ScanResult extends StatelessWidget {
       return Row(
         children: [
           const SizedBox(width: 4),
-          const LoadingIndicator(size: 16),
+          const ActivityIndicator(size: 16),
           const SizedBox(width: 10),
           Text(
             l10n.scanning,

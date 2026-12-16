@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/metrics.dart';
@@ -15,7 +17,6 @@ class MinFilledButtonTheme extends StatelessWidget {
         filled: ButtonStyle(
           padding: EdgeInsets.symmetric(horizontal: 8),
           tapTargetSize: TapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
         ),
       ),
       child: child,
@@ -28,15 +29,25 @@ class MinIconButtonTheme extends StatelessWidget {
 
   const MinIconButtonTheme({super.key, required this.child});
 
+  static const _padding = 4.0;
+
+  static double _glyphSizeOf(BuildContext context) => 20.ap(context);
+
+  /// What a button under this theme leaves beside its glyph: the minimum
+  /// size, or the padding once the glyph outgrows it.
+  static double edgeInsetOf(BuildContext context) {
+    final glyph = _glyphSizeOf(context);
+    return (math.max(IconButton.minimumSize, glyph + 2 * _padding) - glyph) / 2;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ButtonTheme.merge(
       data: ButtonThemeData(
         icon: ButtonStyle(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: _padding),
           tapTargetSize: TapTargetSize.shrinkWrap,
-          iconSize: 20.ap(context),
+          iconSize: _glyphSizeOf(context),
         ),
       ),
       child: child,

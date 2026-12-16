@@ -21,7 +21,6 @@ import '../theme.dart';
 import '../webview/web_page.dart';
 import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
-import '../widgets/loading.dart';
 import '../widgets/select_row.dart';
 import 'key_sheet.dart';
 import '../terminal_appearance.dart';
@@ -87,7 +86,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     // A section may have changed what the list summarises.
     if (_active && _logSummary == null) _logSummary = _readLogs();
-    return _list(context);
+    return ListLeadingStyle(toneOf: _settingsTone, child: _list(context));
   }
 
   Widget _list(BuildContext context) {
@@ -230,6 +229,13 @@ String _themeLabel(AppLocalizations l10n, ThemeMode mode) => switch (mode) {
   ThemeMode.light => l10n.light,
   ThemeMode.dark => l10n.dark,
   ThemeMode.system => l10n.system,
+};
+
+GlyphTone _settingsTone(Glyph glyph) => switch (glyph) {
+  Glyphs2.nodes || Glyphs2.grid => GlyphTone.connection,
+  Glyphs2.key || Glyphs2.bell || Glyphs2.agents => GlyphTone.data,
+  Glyphs2.sun || Glyphs2.globe => GlyphTone.settings,
+  _ => GlyphTone.system,
 };
 
 /// One row of the grouped list: a glyph, the section and what it holds now.
@@ -527,7 +533,7 @@ class _SshIdentitiesSectionState extends State<_SshIdentitiesSection> {
               trailing: _forgetting
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: LoadingIndicator(size: 18),
+                      child: ActivityIndicator(size: 18),
                     )
                   : null,
               onPressed: _forgetting ? null : () => unawaited(_forgetHosts()),
@@ -609,7 +615,7 @@ class _ServicesSectionState extends State<_ServicesSection> {
             trailing: _refreshing
                 ? const SizedBox.square(
                     dimension: 18,
-                    child: LoadingIndicator(size: 18),
+                    child: ActivityIndicator(size: 18),
                   )
                 : null,
             onPressed: _refreshing ? null : () => unawaited(_refreshIcons()),
@@ -674,7 +680,7 @@ class _NotificationsSectionState extends State<_NotificationsSection> {
                       width: 51,
                       height: 31,
                       child: Center(
-                        child: LoadingIndicator(
+                        child: ActivityIndicator(
                           size: 18,
                           semanticLabel: l10n.pleaseWait,
                         ),
@@ -895,7 +901,7 @@ class _AboutSection extends StatelessWidget {
           DecorationListItem(
             leading: const GlyphIcon(Glyphs2.agents),
             title: const Text('prism_ui'),
-            trailing: const Text('0.1.2'),
+            trailing: const Text('0.1.3'),
           ),
         ]),
       ],

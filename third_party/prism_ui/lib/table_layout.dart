@@ -12,7 +12,6 @@ class TableColumn {
     this.width,
     this.flex = 0,
     this.end = false,
-    this.resizable = true,
   }) : assert((width == null) != (flex == 0));
 
   final String id;
@@ -20,7 +19,6 @@ class TableColumn {
   final double? width;
   final double flex;
   final bool end;
-  final bool resizable;
 }
 
 List<double> tableColumnWidths(
@@ -73,9 +71,6 @@ Map<String, double> resizedTableColumns(
       if (rest <= 0) {
         break;
       }
-      if (!columns[index].resizable) {
-        continue;
-      }
       final taken = rest.clamp(
         0.0,
         (resized[index] - tableColumnMinWidth).clamp(0.0, double.infinity),
@@ -115,6 +110,18 @@ class TableCells extends StatelessWidget {
   final double inset;
   final List<Widget> cells;
 
+  Widget _cell(TableColumn column, Widget cell) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Align(
+        alignment: column.end
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
+        child: cell,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -122,17 +129,11 @@ class TableCells extends StatelessWidget {
       child: Row(
         children: [
           for (final (index, cell) in cells.indexed)
+            // Sized whole, a cell keeps a change of its content from the row.
             SizedBox(
               width: widths[index],
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: inset),
-                child: Align(
-                  alignment: columns[index].end
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
-                  child: cell,
-                ),
-              ),
+              height: height,
+              child: _cell(columns[index], cell),
             ),
         ],
       ),
@@ -165,9 +166,6 @@ class TableColumnResizer extends StatelessWidget {
     var edge = 0.0;
     for (var boundary = 0; boundary < columns.length - 1; boundary++) {
       edge += widths[boundary];
-      if (!columns[boundary].resizable || !columns[boundary + 1].resizable) {
-        continue;
-      }
       handles.add(
         PositionedDirectional(
           start: edge - _resizeHandleWidth / 2,
