@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../backend.dart';
 import '../data.dart';
+import '../demo/demo.dart';
 import '../l10n.dart';
 import '../services.dart';
 import '../widgets/controls.dart';
@@ -11,24 +13,37 @@ import '../widgets/foundation.dart';
 import '../widgets/select_row.dart';
 import '../widgets/bottom_sheet.dart';
 
+List<NodeItem> serviceNodes(TaildeckBackend backend) => backend.tailnetPending
+    ? const []
+    : backend.available
+    ? backend.nodes
+    : (demoData ? [demoSelfNode, ...demoPeers] : const <NodeItem>[]);
+
 /// Adds a service, or edits [initial]. Returns null when dismissed.
 Future<Service?> showServiceSheet(
   BuildContext context, {
-  required List<NodeItem> nodes,
+  List<NodeItem> nodes = const [],
+  TaildeckBackend? backend,
   Service? initial,
   String? initialNode,
   int? initialPort,
   Future<void> Function(Service service)? onSave,
 }) {
+  Widget sheet(List<NodeItem> nodes) => _ServiceSheet(
+    nodes: nodes,
+    initial: initial,
+    initialNode: initialNode,
+    initialPort: initialPort,
+    onSave: onSave,
+  );
   return showMotionSheet<Service>(
     context: context,
-    builder: (context) => _ServiceSheet(
-      nodes: nodes,
-      initial: initial,
-      initialNode: initialNode,
-      initialPort: initialPort,
-      onSave: onSave,
-    ),
+    builder: (context) => backend == null
+        ? sheet(nodes)
+        : ListenableBuilder(
+            listenable: backend,
+            builder: (context, child) => sheet(serviceNodes(backend)),
+          ),
   );
 }
 
@@ -52,7 +67,6 @@ class _ServiceSheet extends StatefulWidget {
 }
 
 class _ServiceSheetState extends State<_ServiceSheet> {
-  late List<String> _nodes;
   late String _node;
   late String _scheme;
   late final TextEditingController _name;
@@ -66,9 +80,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
     super.initState();
     final initial = widget.initial;
     final seedPort = widget.initialPort;
-    _nodes = [for (final node in widget.nodes) node.name];
     _node = initial?.node ?? widget.initialNode ?? _firstNode();
-    if (!_nodes.contains(_node) && _node.isNotEmpty) _nodes.insert(0, _node);
     _scheme =
         initial?.scheme ??
         (seedPort != null && httpsPorts.contains(seedPort) ? 'https' : 'http');
@@ -81,6 +93,12 @@ class _ServiceSheetState extends State<_ServiceSheet> {
     _path = TextEditingController(
       text: initial == null ? '/' : _pathOf(initial),
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant _ServiceSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_node.isEmpty) _node = _firstNode();
   }
 
   String _firstNode() {
@@ -129,7 +147,9 @@ class _ServiceSheetState extends State<_ServiceSheet> {
     });
     try {
       await widget.onSave?.call(service);
-      if (mounted) Navigator.of(context).pop(service);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(service);
+      }
     } on Object catch (error) {
       if (mounted) {
         setState(() {
@@ -141,10 +161,15 @@ class _ServiceSheetState extends State<_ServiceSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_busy, child: _buildForm(context));
+
+  Widget _buildForm(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = context.colorScheme;
     final editing = widget.initial != null;
+    final nodes = [for (final node in widget.nodes) node.name];
+    if (_node.isNotEmpty && !nodes.contains(_node)) nodes.insert(0, _node);
     final portText = _port.text.trim();
     final portError = portText.isNotEmpty && portValue(portText) == null;
     return Padding(
@@ -183,7 +208,9 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
                   icon: const GlyphIcon(Glyphs.close),
                   tooltip: l10n.close,
                 ),
@@ -194,14 +221,15 @@ class _ServiceSheetState extends State<_ServiceSheet> {
               SelectRow<String>(
                 label: l10n.serviceNode,
                 value: _node,
-                options: [for (final node in _nodes) (node, node)],
-                enabled: !_busy,
+                options: [for (final node in nodes) (node, node)],
+                enabled: !_busy && nodes.isNotEmpty,
                 onChanged: (value) => setState(() => _node = value),
               ),
               EntryRow(
                 label: l10n.serviceName,
                 controller: _name,
                 hintText: l10n.serviceNameHint,
+                enabled: !_busy,
               ),
               SelectRow<String>(
                 label: l10n.serviceScheme,
@@ -214,6 +242,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                 label: l10n.servicePort,
                 controller: _port,
                 hintText: '3000',
+                enabled: !_busy,
                 numeric: true,
                 errorText: portError ? l10n.portInvalid : null,
                 onChanged: (_) => setState(() {}),
@@ -222,6 +251,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                 label: l10n.servicePath,
                 controller: _path,
                 hintText: l10n.servicePathHint,
+                enabled: !_busy,
               ),
             ]),
             if (_error.isNotEmpty) ...[
@@ -232,7 +262,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
             LoadingButton(
               label: l10n.save,
               loading: _busy,
-              onPressed: portValue(_port.text) == null || _node.isEmpty
+              onPressed: _busy || portValue(_port.text) == null || _node.isEmpty
                   ? null
                   : _save,
             ),

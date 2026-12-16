@@ -114,11 +114,13 @@ class _KeySheetState extends State<_KeySheet> {
             const SizedBox(height: 14),
             generateGroup([
               EntryRow(
+                enabled: !_busy,
                 label: l10n.keyName,
                 controller: _name,
                 hintText: l10n.keyNameHint,
               ),
               EntryRow(
+                enabled: !_busy,
                 label: l10n.privateKey,
                 controller: _key,
                 hintText: l10n.privateKeyHint,
@@ -127,6 +129,7 @@ class _KeySheetState extends State<_KeySheet> {
                 maxLines: 10,
               ),
               EntryRow(
+                enabled: !_busy,
                 label: l10n.passphrase,
                 controller: _passphrase,
                 hintText: l10n.passphraseOptional,

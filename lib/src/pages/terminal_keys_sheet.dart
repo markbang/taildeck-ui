@@ -6,7 +6,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../backend.dart';
 import '../l10n.dart';
 import '../terminal_keys.dart';
-import '../widgets/controls.dart';
+import '../widgets/foundation.dart';
 
 /// Edits which keys each page of the terminal's extra key row shows.
 Future<void> showTerminalKeysSheet(
@@ -29,25 +29,24 @@ class _TerminalKeysSheet extends StatefulWidget {
 }
 
 class _TerminalKeysSheetState extends State<_TerminalKeysSheet> {
-  late List<List<String>> _pages = [
-    for (final page in widget.backend.terminalKeyPages) [...page],
-  ];
+  late List<List<String>> _pages = widget.backend.terminalKeyPages;
   int _page = 0;
   bool _blocked = false;
+  bool _writing = false;
+  String _error = '';
 
   List<String> _keysOn(int page) =>
       page < _pages.length ? _pages[page] : const [];
 
-  bool get _modified => !listEquals(
-    _signature(_pages),
-    _signature(widget.backend.terminalKeyPages),
-  );
+  bool get _modified =>
+      !listEquals(_signature(_pages), _signature(defaultTerminalKeyPages));
 
   static List<String> _signature(List<List<String>> pages) => [
-    for (final page in parseTerminalKeyPages(pages)) page.join(','),
+    for (final page in pages) page.join(','),
   ];
 
   Future<void> _toggle(TerminalKey key) async {
+    if (_writing) return;
     final pages = [
       for (final page in _pages) [...page],
     ];
@@ -55,36 +54,43 @@ class _TerminalKeysSheetState extends State<_TerminalKeysSheet> {
       pages.add(<String>[]);
     }
     final current = pages[_page];
-    var blocked = false;
     if (current.contains(key.id)) {
       current.remove(key.id);
     } else {
+      if (current.length >= maxKeysPerPage) {
+        setState(() => _blocked = true);
+        return;
+      }
       for (final page in pages) {
         page.remove(key.id);
       }
-      if (current.length >= maxKeysPerPage) {
-        blocked = true;
-      } else {
-        current.add(key.id);
-      }
+      current.add(key.id);
     }
-    setState(() {
-      _pages = pages;
-      _blocked = blocked;
-    });
-    if (blocked) return;
-    await widget.backend.setTerminalKeyPages(pages);
+    await _write(pages);
   }
 
-  Future<void> _reset() async {
-    final pages = [
-      for (final page in defaultTerminalKeyPages) [...page],
-    ];
+  Future<void> _write(List<List<String>> pages) async {
+    if (_writing) return;
+    final saveFailed = AppLocalizations.of(context).settingsSaveFailed;
     setState(() {
-      _pages = pages;
+      _writing = true;
       _blocked = false;
+      _error = '';
     });
-    await widget.backend.setTerminalKeyPages(pages);
+    try {
+      await widget.backend.setTerminalKeyPages(pages);
+      if (!mounted) return;
+      setState(() {
+        _pages = widget.backend.terminalKeyPages;
+        _writing = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = saveFailed;
+        _writing = false;
+      });
+    }
   }
 
   @override
@@ -92,7 +98,7 @@ class _TerminalKeysSheetState extends State<_TerminalKeysSheet> {
     final l10n = AppLocalizations.of(context);
     final selected = _keysOn(_page);
     final full = selected.length >= maxKeysPerPage;
-    return Padding(
+    final content = Padding(
       padding: EdgeInsets.fromLTRB(
         20,
         22,
@@ -112,7 +118,11 @@ class _TerminalKeysSheetState extends State<_TerminalKeysSheet> {
                 ),
               ),
               IconButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: _writing
+                    ? null
+                    : () {
+                        if (!_writing) Navigator.of(context).pop();
+                      },
                 icon: const GlyphIcon(Glyphs.close),
                 tooltip: l10n.close,
               ),
@@ -148,7 +158,7 @@ class _TerminalKeysSheetState extends State<_TerminalKeysSheet> {
                               ? l10n.terminalKeyName(key.id)
                               : key.label,
                           selected: selected.contains(key.id),
-                          onPressed: () => _toggle(key),
+                          onPressed: _writing ? null : () => _toggle(key),
                         ),
                     ],
                   ),
@@ -165,31 +175,39 @@ class _TerminalKeysSheetState extends State<_TerminalKeysSheet> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              if (_modified)
-                TextButton(
-                  onPressed: _reset,
-                  style: ButtonStyle.from(
-                    foregroundColor: context.colorScheme.primary,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+          if (_error.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            InlineNotice(text: _error),
+          ],
+          if (_modified || _writing) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                if (_modified)
+                  TextButton(
+                    onPressed: _writing
+                        ? null
+                        : () => _write(defaultTerminalKeyPages),
+                    style: ButtonStyle.from(
+                      foregroundColor: context.colorScheme.primary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      minimumSize: Size.zero,
                     ),
-                    minimumSize: Size.zero,
+                    child: Text(l10n.terminalKeysReset),
                   ),
-                  child: Text(l10n.terminalKeysReset),
-                ),
-              const Spacer(),
-              LoadingButton(
-                label: l10n.submit,
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          ),
+                if (_writing) ...[
+                  const Spacer(),
+                  ActivityIndicator(size: 18, semanticLabel: l10n.pleaseWait),
+                ],
+              ],
+            ),
+          ],
         ],
       ),
     );
+    return PopScope(canPop: !_writing, child: content);
   }
 }

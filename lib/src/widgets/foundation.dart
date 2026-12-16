@@ -612,7 +612,7 @@ class ServiceTile extends StatelessWidget {
     final scheme = context.colorScheme;
     final name = service.name.isEmpty ? service.address : service.name;
     return TapFeedback(
-      onTap: onPressed ?? () {},
+      onTap: onPressed,
       child: ListRow(
         leading: ServiceAvatar(service, muted: muted),
         title: Semantics(
@@ -655,15 +655,16 @@ class ActionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
+    final enabled = onPressed != null && !loading;
     final fg = selected ? scheme.onPrimary : scheme.onSurface;
     return TapFeedback(
-      onTap: loading ? null : onPressed,
+      onTap: enabled ? onPressed : null,
+      semanticsLabel: label,
       squish: true,
       shape: AppShape.full,
       child: Container(
         constraints: const BoxConstraints(minHeight: 44),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: ShapeDecoration(
           color: selected ? scheme.primary : scheme.surfaceContainerHigh,
           shape: AppShape.full,
@@ -678,11 +679,13 @@ class ActionPill extends StatelessWidget {
                   : GlyphIcon(glyph, size: 15, color: fg),
             ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: AppTextStyle.footnote
-                  .of(context, emphasized: selected)
-                  .copyWith(color: fg),
+            Flexible(
+              child: Text(
+                label,
+                style: AppTextStyle.footnote
+                    .of(context, emphasized: selected)
+                    .copyWith(color: fg),
+              ),
             ),
           ],
         ),

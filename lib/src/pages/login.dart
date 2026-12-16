@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -14,6 +15,7 @@ import '../preview_env.dart';
 import '../splash.dart';
 import '../widgets/controls.dart';
 import '../widgets/entry_row.dart';
+import '../widgets/snackbar.dart';
 import '../widgets/foundation.dart';
 
 class LoginPage extends StatefulWidget {
@@ -275,35 +277,46 @@ class _LoginPageState extends State<LoginPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Text(l10n.waitingBody, style: context.listSubtitleStyle),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: ShapeDecoration(
-              color: scheme.surfaceContainerHigh,
-              shape: AppShape.all(AppCorner.sm),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    url.isEmpty ? l10n.waitingForUrl : url,
-                    style: AppTextStyle.footnote
-                        .of(context)
-                        .copyWith(
-                          fontFamily: 'DejaVuSansMono',
-                          color: scheme.onSurfaceVariant,
-                        ),
+          if (BackendScope.of(context).approvalPending)
+            Text(l10n.nodeApproval, style: context.listSubtitleStyle)
+          else if (url.isEmpty)
+            Text(l10n.waitingForUrl, style: context.listSubtitleStyle)
+          else ...[
+            Text(l10n.waitingBody, style: context.listSubtitleStyle),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: ShapeDecoration(
+                color: scheme.surfaceContainerHigh,
+                shape: AppShape.all(AppCorner.sm),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      url,
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(
+                            fontFamily: 'DejaVuSansMono',
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
                   ),
-                ),
-                GlyphIcon(
-                  Glyphs.copy,
-                  size: 14,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
+                  IconButton(
+                    icon: const GlyphIcon(Glyphs.copy, size: 18),
+                    tooltip: l10n.copy,
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: url));
+                      if (context.mounted) {
+                        showMotionSnack(context, l10n.terminalCopied);
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 14),
           TextButton(
             onPressed: onCancel,
@@ -382,7 +395,7 @@ class _Choices extends StatelessWidget {
                 glyph: Glyphs2.bolt,
                 title: l10n.useAuthKey,
                 subtitle: authKey ? null : l10n.pasteKey,
-                onTap: onToggleAuthKey,
+                onTap: busy ? null : onToggleAuthKey,
                 trailing: GlyphIcon(
                   authKey ? Glyphs.chevronDown : Glyphs.chevronForward,
                   size: 16,
@@ -404,6 +417,7 @@ class _Choices extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: TextField(
                         controller: keyController,
+                        enabled: !busy,
                         obscureText: true,
                         style: AppTextStyle.footnote
                             .of(context)
@@ -429,7 +443,7 @@ class _Choices extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         TextButton(
-          onPressed: onToggleAdvanced,
+          onPressed: busy ? null : onToggleAdvanced,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -454,6 +468,7 @@ class _Choices extends StatelessWidget {
             child: generateGroup([
               EntryRow(
                 label: l10n.controlServer,
+                enabled: !busy,
                 controller: controlController,
                 hintText: 'controlplane.tailscale.com',
               ),

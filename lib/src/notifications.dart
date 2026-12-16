@@ -24,6 +24,7 @@ class AgentNotifications extends ChangeNotifier {
   bool _failed = false;
   bool _zh = false;
   String? _pending;
+  int _generation = 0;
 
   /// False on web and on a host whose plugin is not linked.
   bool get supported => _preview || (_platform.supported && !_failed);
@@ -38,9 +39,14 @@ class AgentNotifications extends ChangeNotifier {
       return;
     }
     if (!supported) return;
+    final generation = _generation;
     try {
       await _platform.init(_tap);
-      _pending ??= await _platform.launchPane();
+      final pane = await _platform.launchPane();
+      if (generation == _generation && _pending == null && pane != null) {
+        _pending = pane;
+        notifyListeners();
+      }
     } on Object catch (error) {
       _failed = true;
       debugPrint('taildeck: notifications unavailable: $error');
@@ -71,6 +77,13 @@ class AgentNotifications extends ChangeNotifier {
 
   /// The language the notification text is written in.
   void setLanguage(String code) => _zh = code == 'zh';
+
+  void clearPendingPane() {
+    _generation++;
+    _pending = null;
+  }
+
+  String? get pendingPane => _pending;
 
   /// A pane a tapped notification asked for; the shell clears this.
   String? takePendingPane() {

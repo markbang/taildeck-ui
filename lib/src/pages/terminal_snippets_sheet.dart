@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -46,6 +47,8 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
   TerminalSnippet? _draft;
   bool _isNew = false;
   bool _enter = true;
+  bool _writing = false;
+  bool _confirmingDelete = false;
   String _error = '';
 
   bool get _editing => _draft != null;
@@ -70,19 +73,44 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
     });
   }
 
-  void _back() => setState(() {
-    _draft = null;
-    _error = '';
-  });
+  void _back() {
+    if (_writing) return;
+    setState(() {
+      _draft = null;
+      _error = '';
+    });
+  }
 
-  Future<void> _write(List<TerminalSnippet> next) async {
-    setState(() => _snippets = next);
-    await widget.backend.setTerminalSnippets(next);
+  Future<void> _write(
+    List<TerminalSnippet> next, {
+    bool closeEditor = false,
+  }) async {
+    if (_writing) return;
+    final saveFailed = AppLocalizations.of(context).settingsSaveFailed;
+    setState(() {
+      _writing = true;
+      _error = '';
+    });
+    try {
+      await widget.backend.setTerminalSnippets(next);
+      if (!mounted) return;
+      setState(() {
+        _snippets = widget.backend.terminalSnippets;
+        if (closeEditor) _draft = null;
+        _writing = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = saveFailed;
+        _writing = false;
+      });
+    }
   }
 
   Future<void> _save() async {
     final draft = _draft;
-    if (draft == null) return;
+    if (draft == null || _writing) return;
     final l10n = AppLocalizations.of(context);
     final command = _command.text.trim();
     if (command.isEmpty) {
@@ -100,12 +128,13 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
       setState(() => _error = l10n.snippetLimit(maxTerminalSnippets));
       return;
     }
-    setState(() => _draft = null);
-    await _write(next);
+    await _write(next, closeEditor: true);
   }
 
   Future<void> _delete(TerminalSnippet snippet) async {
+    if (_writing || _confirmingDelete) return;
     final l10n = AppLocalizations.of(context);
+    _confirmingDelete = true;
     final confirmed = await showFloatingDialog<bool>(
       context: context,
       child: AlertDialog(
@@ -123,16 +152,15 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
         ],
         child: Text(l10n.snippetDeleteConfirm(snippet.label)),
       ),
-    );
+    ).whenComplete(() => _confirmingDelete = false);
     if (confirmed != true || !mounted) return;
-    setState(() => _draft = null);
-    await _write(removeSnippet(_snippets, snippet.id));
+    await _write(removeSnippet(_snippets, snippet.id), closeEditor: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
+    final content = Padding(
       padding: EdgeInsets.fromLTRB(
         20,
         18,
@@ -148,7 +176,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
               children: [
                 if (_editing)
                   IconButton(
-                    onPressed: _back,
+                    onPressed: _writing ? null : _back,
                     icon: const GlyphIcon(Glyphs.chevronBack),
                     tooltip: l10n.cancel,
                   )
@@ -164,7 +192,11 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _writing
+                      ? null
+                      : () {
+                          if (!_writing) Navigator.of(context).pop();
+                        },
                   icon: const GlyphIcon(Glyphs.close),
                   tooltip: l10n.close,
                 ),
@@ -176,6 +208,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
         ),
       ),
     );
+    return PopScope(canPop: !_writing, child: content);
   }
 
   Widget _list(AppLocalizations l10n) {
@@ -203,6 +236,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
                 for (final snippet in _snippets)
                   _SnippetRow(
                     snippet: snippet,
+                    sendsSnippet: widget.onSend != null,
                     onTap: widget.onSend == null
                         ? () => _begin(snippet)
                         : () {
@@ -245,11 +279,13 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
           EntryRow(
             label: l10n.snippetName,
             controller: _name,
+            enabled: !_writing,
             hintText: l10n.snippetNameHint,
           ),
           EntryRow(
             label: l10n.snippetCommand,
             controller: _command,
+            enabled: !_writing,
             hintText: l10n.snippetCommandHint,
             maxLines: 2,
             // Save stays disabled until there is something to send.
@@ -261,6 +297,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
                 ? l10n.snippetAppendEnterOn
                 : l10n.snippetAppendEnterOff,
             value: _enter,
+            enabled: !_writing,
             options: [(true, l10n.onLabel), (false, l10n.offLabel)],
             onChanged: (value) => setState(() => _enter = value),
           ),
@@ -276,7 +313,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
               _OrderButton(
                 glyph: Glyphs2.arrowUp,
                 label: l10n.snippetMoveUp,
-                onTap: index == 0
+                onTap: _writing || index == 0
                     ? null
                     : () => unawaited(
                         _write(moveSnippet(_snippets, draft.id, -1)),
@@ -286,7 +323,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
               _OrderButton(
                 glyph: Glyphs2.arrowDown,
                 label: l10n.snippetMoveDown,
-                onTap: index == _snippets.length - 1
+                onTap: _writing || index == _snippets.length - 1
                     ? null
                     : () => unawaited(
                         _write(moveSnippet(_snippets, draft.id, 1)),
@@ -294,7 +331,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
               ),
               const Spacer(),
               TextButton(
-                onPressed: () => unawaited(_delete(draft)),
+                onPressed: _writing ? null : () => unawaited(_delete(draft)),
                 child: Text(
                   l10n.delete,
                   style: TextStyle(color: context.colorScheme.error),
@@ -307,6 +344,7 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
         const SizedBox(height: 6),
         LoadingButton(
           label: l10n.snippetSave,
+          loading: _writing,
           onPressed: _command.text.trim().isEmpty ? null : _save,
         ),
       ],
@@ -317,11 +355,13 @@ class _SnippetsSheetState extends State<_SnippetsSheet> {
 class _SnippetRow extends StatelessWidget {
   const _SnippetRow({
     required this.snippet,
+    required this.sendsSnippet,
     required this.onTap,
     required this.onEdit,
   });
 
   final TerminalSnippet snippet;
+  final bool sendsSnippet;
   final VoidCallback onTap;
   final VoidCallback onEdit;
 
@@ -330,9 +370,14 @@ class _SnippetRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Semantics(
       button: true,
-      label: l10n.a11yTerminalSnippet(snippet.label),
+      label: sendsSnippet
+          ? l10n.a11yTerminalSnippet(snippet.label)
+          : '${l10n.edit}: ${snippet.label}',
       excludeSemantics: true,
       onTap: onTap,
+      customSemanticsActions: sendsSnippet
+          ? {CustomSemanticsAction(label: l10n.edit): onEdit}
+          : null,
       child: TapFeedback(
         onTap: onTap,
         excludeFromSemantics: true,

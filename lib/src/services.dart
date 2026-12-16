@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -113,13 +114,20 @@ class ServiceStore extends ChangeNotifier {
     );
   }
 
+  ServiceStore.withStorage(BackendStorage storage) : this._(storage, const []);
+
   final BackendStorage? _storage;
   List<Service> _items;
   bool _loaded = false;
+  bool _disposed = false;
+  Object? _loadError;
+  Future<void>? _loading;
+  Future<void> _writes = Future<void>.value();
 
   List<Service> get all => List.unmodifiable(_items);
 
   bool get loaded => _loaded;
+  Object? get loadError => _loadError;
 
   List<Service> forNode(String node) => [
     for (final service in _items)
@@ -132,41 +140,73 @@ class ServiceStore extends ChangeNotifier {
     return names;
   }
 
-  Future<void> load() async {
-    final storage = _storage;
-    if (storage == null) {
-      _loaded = true;
-      notifyListeners();
-      return;
+  Future<void> load() {
+    if (_loaded) return Future<void>.value();
+    final pending = _loading;
+    if (pending != null) return pending;
+    final read = _loading = _read();
+    // Startup doesn't await this read. Publish failures, while still returning
+    // the original future to callers that need to handle them.
+    unawaited(
+      read.then<void>(
+        (_) => _finishLoad(),
+        onError: (Object error, StackTrace _) => _finishLoad(error),
+      ),
+    );
+    if (_loadError != null) {
+      _loadError = null;
+      _notify();
     }
-    try {
-      final raw = await storage.readServicesJson();
-      if (raw != null && raw.trim().isNotEmpty) _items = _parse(raw);
-    } on Object catch (error) {
-      debugPrint('taildeck: could not read services: $error');
-    }
-    _loaded = true;
-    notifyListeners();
+    return read;
   }
 
-  Future<void> upsert(Service service) async {
-    final index = _items.indexWhere((item) => item.id == service.id);
-    if (index >= 0) {
-      _items[index] = service;
+  Future<void> _read() async {
+    final raw = await _storage?.readServicesJson();
+    if (raw != null) _items = _parse(raw);
+  }
+
+  void _finishLoad([Object? error]) {
+    _loading = null;
+    _loaded = error == null;
+    _loadError = error;
+    _notify();
+  }
+
+  Future<void> upsert(Service service) => _commit((next) {
+    final index = next.indexWhere((item) => item.id == service.id);
+    if (index < 0) {
+      next.add(service);
     } else {
-      _items.add(service);
+      next[index] = service;
     }
-    notifyListeners();
-    await _save();
+  });
+
+  Future<void> remove(String id) =>
+      _commit((next) => next.removeWhere((service) => service.id == id));
+
+  Future<void> _commit(void Function(List<Service>) change) {
+    final write = _writes.then((_) async {
+      await load();
+      final next = [..._items];
+      change(next);
+      await _storage?.writeServicesJson(
+        jsonEncode([for (final service in next) service.toJson()]),
+      );
+      _items = next;
+      _notify();
+    });
+    _writes = write.catchError((Object _) {});
+    return write;
   }
 
-  Future<void> remove(String id) async {
-    _items = [
-      for (final service in _items)
-        if (service.id != id) service,
-    ];
-    notifyListeners();
-    await _save();
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   /// A fresh id without pulling in a uuid package.
@@ -175,23 +215,13 @@ class ServiceStore extends ChangeNotifier {
 
   static List<Service> _parse(String raw) {
     final decoded = jsonDecode(raw);
-    if (decoded is! List) return const [];
+    if (decoded is! List) {
+      throw const FormatException('Expected a list in services.json');
+    }
     return [
       for (final item in decoded)
-        if (item is Map<String, dynamic>) Service.fromJson(item),
+        Service.fromJson(item as Map<String, dynamic>),
     ];
-  }
-
-  Future<void> _save() async {
-    final storage = _storage;
-    if (storage == null) return;
-    try {
-      await storage.writeServicesJson(
-        jsonEncode([for (final service in _items) service.toJson()]),
-      );
-    } on Object catch (error) {
-      debugPrint('taildeck: could not save services: $error');
-    }
   }
 }
 

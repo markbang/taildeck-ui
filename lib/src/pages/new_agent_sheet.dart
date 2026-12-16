@@ -197,6 +197,7 @@ class _NewAgentSheetState extends State<_NewAgentSheet> {
             const SizedBox(height: 14),
             generateGroup([
               SelectRow<String>(
+                enabled: !_busy,
                 label: l10n.harness,
                 value: _harness,
                 options: [
@@ -207,6 +208,7 @@ class _NewAgentSheetState extends State<_NewAgentSheet> {
               ),
               if (_live) ...[
                 EntryRow(
+                  enabled: !_busy,
                   label: l10n.agentName,
                   controller: _nameInput,
                   hintText: _name,
@@ -214,6 +216,7 @@ class _NewAgentSheetState extends State<_NewAgentSheet> {
                   errorText: nameError,
                 ),
                 SelectRow<String>(
+                  enabled: !_busy,
                   label: l10n.agentWorkspace,
                   value: _workspace,
                   options: [
@@ -224,18 +227,21 @@ class _NewAgentSheetState extends State<_NewAgentSheet> {
                   onChanged: (value) => setState(() => _workspace = value),
                 ),
                 EntryRow(
+                  enabled: !_busy,
                   label: l10n.agentDir,
                   controller: _cwd,
                   hintText: l10n.agentDirHint,
                 ),
               ] else
                 SelectRow<String>(
+                  enabled: !_busy,
                   label: l10n.project,
                   value: _project,
                   options: [for (final p in _projects) (p, p)],
                   onChanged: (value) => setState(() => _project = value),
                 ),
               EntryRow(
+                enabled: !_busy,
                 label: l10n.task,
                 controller: _task,
                 hintText: l10n.taskHint,

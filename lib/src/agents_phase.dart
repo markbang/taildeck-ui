@@ -9,7 +9,10 @@ enum AgentsPhase {
   /// A dial (with its retries) is in flight.
   connecting,
 
-  /// herdr answered; the list is live.
+  /// herdr answered; the first list read failed.
+  listFailed,
+
+  /// The agent list has loaded at least once on this connection.
   ready,
 
   /// The last dial failed: a human sentence and Retry.
@@ -29,8 +32,13 @@ AgentsPhase agentsPhaseOf({
   required bool tailnetReady,
   required bool hasTarget,
   required bool staleFailure,
+  bool agentsLoaded = true,
+  bool agentsLoadFailed = false,
 }) {
-  if (herdrReady) return AgentsPhase.ready;
+  if (herdrReady) {
+    if (agentsLoaded) return AgentsPhase.ready;
+    return agentsLoadFailed ? AgentsPhase.listFailed : AgentsPhase.connecting;
+  }
   if (waking || link == HerdrLink.connecting) return AgentsPhase.connecting;
   if (!tailnetReady) return AgentsPhase.tailnet;
   return switch (link) {
