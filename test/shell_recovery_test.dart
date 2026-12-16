@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taildeck_ui/src/backend.dart';
 import 'package:taildeck_ui/src/favicons.dart';
@@ -89,6 +90,64 @@ void main() {
     await backend.refresh();
     await pumpFrames(tester, const Duration(seconds: 1));
     expect(find.byType(AgentChatPage), findsOneWidget);
+  });
+
+  testWidgets('address taps copy a single value and report clipboard errors', (
+    tester,
+  ) async {
+    const ip = '100.64.0.2';
+    const ipv6 = 'fd7a:115c:a1e0:abcd:1234:5678:90ab:cdef';
+    const dns = 'bangwu.tailnet.example.test';
+    final bridge = FakeBridge()
+      ..statusReply = {
+        ...FakeBridge.readyStatus,
+        'peers': [
+          {
+            'name': 'bangwu',
+            'ips': [ip, ipv6],
+            'dnsName': dns,
+            'online': true,
+          },
+        ],
+      };
+    final backend = TaildeckBackend(
+      bridge: bridge,
+      storage: MemoryStorage()..config = const StoredConfig(signedIn: true),
+    );
+    addTearDown(backend.dispose);
+    await backend.init();
+    await _shell(tester, backend);
+    await tester.tap(find.text('bangwu'));
+    await pumpFrames(tester, const Duration(milliseconds: 800));
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          final text = (call.arguments as Map)['text'] as String;
+          if (text == dns) throw PlatformException(code: 'denied');
+          copied.add(text);
+        }
+        return null;
+      },
+    );
+    for (final value in [ip, ipv6, dns]) {
+      await tester.tap(find.text(value).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      if (value == dns) {
+        expect(find.textContaining('Could not copy'), findsOneWidget);
+      } else {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(value)).value,
+          'Copied',
+        );
+      }
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(tester.getSemantics(find.bySemanticsLabel(value)).value, isEmpty);
+    }
+    expect(copied, [ip, ipv6]);
   });
 
   testWidgets('node detail follows its stable id and leaves when removed', (

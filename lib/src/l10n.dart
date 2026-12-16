@@ -164,6 +164,12 @@ class AppLocalizations implements UiLocalizations {
   String agentsSummary(int total, int working) =>
       _zh ? '$total 个代理 · $working 个运行中' : '$total agents · $working working';
   String get details => _zh ? '详情' : 'Details';
+  String get peerTraffic => _zh ? '在线节点流量' : 'Online peer traffic';
+  String trafficSemantics(String rx, String tx) =>
+      _zh ? '接收 $rx，发送 $tx' : 'Received $rx, sent $tx';
+  String get lastSeenLabel => _zh ? '上次在线' : 'Last seen';
+  String get copyFailed =>
+      _zh ? '复制失败，请检查剪贴板权限。' : 'Could not copy. Check clipboard permissions.';
   String get addresses => _zh ? '地址' : 'Addresses';
   String get owner => _zh ? '所有者' : 'Owner';
   String get connection => _zh ? '连接' : 'Connection';

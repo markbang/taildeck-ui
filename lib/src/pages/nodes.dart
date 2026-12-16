@@ -9,6 +9,7 @@ import '../data.dart';
 import '../demo/demo.dart';
 import '../l10n.dart';
 import '../glyphs.dart';
+import '../motion.dart';
 import '../widgets/controls.dart';
 import '../widgets/foundation.dart';
 import '../widgets/net_loading.dart';
@@ -39,6 +40,7 @@ class NodesPage extends StatefulWidget {
 class _NodesPageState extends State<NodesPage> {
   final _search = TextEditingController();
   String _query = '';
+  bool _showTraffic = false;
 
   @override
   void dispose() {
@@ -122,6 +124,10 @@ class _NodesPageState extends State<NodesPage> {
             key: const ValueKey('self-card'),
             child: _SelfCard(
               node: self,
+              expanded: _showTraffic,
+              onToggle: online.isEmpty
+                  ? null
+                  : () => setState(() => _showTraffic = !_showTraffic),
               peers: online,
               connecting: widget.connecting,
               onOpenNode: onOpenNode,
@@ -148,6 +154,7 @@ class _NodesPageState extends State<NodesPage> {
                 key: ValueKey(peers.first.online),
                 index: 1,
                 child: AnimatedGroupCard(
+                  dividerInset: 68,
                   children: [
                     for (final node in peers)
                       _PeerRow(
@@ -176,6 +183,8 @@ class _SelfCard extends StatelessWidget {
   const _SelfCard({
     required this.node,
     required this.peers,
+    required this.expanded,
+    required this.onToggle,
     required this.connecting,
     required this.onOpenNode,
     this.onNodeActions,
@@ -183,6 +192,8 @@ class _SelfCard extends StatelessWidget {
 
   final NodeItem node;
   final List<NodeItem> peers;
+  final bool expanded;
+  final VoidCallback? onToggle;
   final Set<String> connecting;
 
   final ValueChanged<NodeItem> onOpenNode;
@@ -191,122 +202,124 @@ class _SelfCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
+    final l10n = AppLocalizations.of(context);
     return Card(
-      radius: AppCorner.xxl,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      radius: AppCorner.listGroup,
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RowSemantics(
-            label: AppLocalizations.of(context).nodeSemantics(
-              node.name,
+          Semantics(
+            container: true,
+            button: onToggle != null,
+            expanded: onToggle == null ? null : expanded,
+            hint: onToggle == null ? null : l10n.peerTraffic,
+            onTap: onToggle,
+            excludeSemantics: true,
+            label: l10n.nodeSemantics(
+              '${l10n.thisDeviceSection} · ${node.name}',
               online: node.online,
               ip: node.ip,
               direct: node.direct,
               relay: node.relay,
             ),
-            child: Row(
-              children: [
-                NodeBadge(node, size: 46),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        node.name,
-                        style: AppTextStyle.title3.of(
-                          context,
-                          emphasized: true,
+            child: TapFeedback(
+              onTap: onToggle,
+              shape: AppShape.all(AppCorner.listGroup),
+              child: ListRow(
+                minVerticalPadding: 16,
+                horizontalTitleGap: 8,
+                leading: NodeBadge(node, size: 44),
+                title: Text(
+                  node.name,
+                  style: AppTextStyle.title3.of(context, emphasized: true),
+                ),
+                subtitle: Text(
+                  l10n.thisDevice(node.ip),
+                  style: context.listCaptionStyle,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    StatusPill(
+                      label: node.online ? l10n.online : l10n.offline,
+                      tint: node.online
+                          ? scheme.success
+                          : scheme.onSurfaceVariant,
+                      dot: true,
+                    ),
+                    if (onToggle != null)
+                      RotatedBox(
+                        quarterTurns: expanded ? 2 : 0,
+                        child: GlyphIcon(
+                          Glyphs.chevronDown,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        AppLocalizations.of(context).thisDevice(node.ip),
-                        style: context.listCaptionStyle,
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-                StatusPill(
-                  label: node.online
-                      ? AppLocalizations.of(context).online
-                      : AppLocalizations.of(context).offline,
-                  tint: node.online ? scheme.success : scheme.onSurfaceVariant,
-                ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(left: 6),
-            child: Column(
-              children: [
-                for (var i = 0; i < peers.length; i++)
-                  RowSemantics(
-                    label: AppLocalizations.of(context).nodeSemantics(
-                      peers[i].name,
-                      online: peers[i].online,
-                      ip: peers[i].ip,
-                      direct: peers[i].direct,
-                      relay: peers[i].relay,
-                    ),
-                    onTap: () => onOpenNode(peers[i]),
-                    onLongPress: onNodeActions == null
-                        ? null
-                        : () => onNodeActions!(peers[i]),
-                    child: _LongPress(
-                      onLongPress: onNodeActions == null
-                          ? null
-                          : () => onNodeActions!(peers[i]),
-                      child: TapFeedback(
-                        onTap: () => onOpenNode(peers[i]),
-                        child: SizedBox(
-                          height: 44,
-                          child: Row(
-                            children: [
-                              Connector(isFirst: i == 0),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  peers[i].name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyle.subheadline.of(
-                                    context,
-                                    emphasized: true,
-                                  ),
-                                ),
-                              ),
-                              if (connecting.contains(deviceKey(peers[i])))
-                                ActivityIndicator(
-                                  size: 18,
-                                  semanticLabel: AppLocalizations.of(context)
-                                      .connecting,
-                                )
-                              else ...[
-                                GlyphIcon(
-                                  Glyphs2.arrowDown,
-                                  size: 11,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 2),
-                                Text(
-                                  peers[i].rx,
-                                  style: AppTextStyle.caption1
-                                      .of(context)
-                                      .copyWith(color: scheme.onSurfaceVariant),
-                                ),
-                              ],
-                            ],
+          ExpandVisibility(
+            visible: expanded && peers.isNotEmpty,
+            child: Builder(builder: _traffic),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _traffic(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 0, 16, 8),
+      child: Column(
+        children: [
+          for (var i = 0; i < peers.length; i++)
+            RowSemantics(
+              label: connecting.contains(deviceKey(peers[i]))
+                  ? '${peers[i].name}, ${l10n.connecting}'
+                  : '${peers[i].name}, ${l10n.trafficSemantics(peers[i].rx, peers[i].tx)}',
+              onTap: () => onOpenNode(peers[i]),
+              onLongPress: onNodeActions == null
+                  ? null
+                  : () => onNodeActions!(peers[i]),
+              child: _LongPress(
+                onLongPress: onNodeActions == null
+                    ? null
+                    : () => onNodeActions!(peers[i]),
+                child: TapFeedback(
+                  onTap: () => onOpenNode(peers[i]),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        Connector(isLast: i == peers.length - 1),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            peers[i].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.subheadline.of(
+                              context,
+                              emphasized: true,
+                            ),
                           ),
                         ),
-                      ),
+                        if (connecting.contains(deviceKey(peers[i])))
+                          const ActivityIndicator(size: 18)
+                        else
+                          TrafficLabel(node: peers[i]),
+                      ],
                     ),
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -372,9 +385,23 @@ class _PeerRow extends StatelessWidget {
       relay: node.relay,
       lastSeen: seenAt == null ? null : l10n.lastSeenSpoken(seenAt, now),
     );
-    final caption = Text(
-      seen == null ? node.ip : '${node.ip} · $seen',
-      style: context.listCaptionStyle,
+    final identity = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 1,
+      children: [
+        Text(node.name, style: AppTextStyle.body.of(context, emphasized: true)),
+        Text(
+          seen == null ? node.ip : '${node.ip} · $seen',
+          style: context.listCaptionStyle,
+        ),
+        if (method != null)
+          Text(
+            method,
+            key: const ValueKey('saved-connection'),
+            style: context.listCaptionStyle,
+          ),
+      ],
     );
     return RowSemantics(
       label: method == null ? nodeLabel : '$nodeLabel, $method',
@@ -386,63 +413,36 @@ class _PeerRow extends StatelessWidget {
         child: TapFeedback(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
                 NodeBadge(node),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: 8,
+                    overflowSpacing: 5,
+                    overflowAlignment: OverflowBarAlignment.start,
                     children: [
-                      Text(
-                        node.name,
-                        style: AppTextStyle.body.of(context, emphasized: true),
-                      ),
-                      const SizedBox(height: 1),
-                      caption,
+                      identity,
+                      if (node.online && !connecting) PathBadge(node: node),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (connecting)
-                      const ActivityIndicator(size: 18)
-                    else if (node.online)
-                      PathBadge(node: node)
-                    else
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: scheme.onSurfaceVariant.opacity50,
-                            width: 1.4,
-                          ),
-                        ),
-                      ),
-                    if (method != null) ...[
-                      const SizedBox(height: 4),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.sizeOf(context).width * 0.5,
-                        ),
-                        child: Text(
-                          method,
-                          key: const ValueKey('saved-connection'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: context.listCaptionStyle,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                if (connecting)
+                  const ActivityIndicator(size: 18)
+                else
+                  GlyphIcon(
+                    switch (saved?.action) {
+                      ConnectionAction.ssh => Glyphs2.terminal,
+                      ConnectionAction.ping => Glyphs2.ping,
+                      null => Glyphs.chevronForward,
+                    },
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
               ],
             ),
           ),

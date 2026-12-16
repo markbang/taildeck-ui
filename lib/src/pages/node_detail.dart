@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -215,9 +216,10 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
     final scheme = context.colorScheme;
     final l10n = AppLocalizations.of(context);
     final services = ServicesScope.of(context).forNode(node.name);
-    final mono = AppTextStyle.body
-        .of(context)
-        .copyWith(fontFamily: 'DejaVuSansMono', fontSize: 14.5, height: 1.5);
+    final addresses = [
+      ...node.addresses.where((ip) => ip.isNotEmpty),
+      if (node.dns.isNotEmpty) node.dns,
+    ];
     final body = PageBody(
       title: node.name,
       subtitle: '${node.os} · ${node.online ? l10n.online : l10n.offline}',
@@ -271,7 +273,6 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
           const SizedBox(height: 12),
           InlineNotice(text: _notice, tint: scheme.onSurfaceVariant),
         ],
-        _AgentsSection(node: node.name, onOpen: widget.onOpenAgents),
         ExpandVisibility(
           visible: _pinging || _ping != null,
           child: Padding(
@@ -299,8 +300,14 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
             ),
           ),
         ),
+        if (addresses.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SectionLabel(l10n.addresses),
+          generateGroup([for (final value in addresses) _AddressRow(value)]),
+        ],
+        _AgentsSection(node: node.name, onOpen: widget.onOpenAgents),
         if (services.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           SectionLabel(l10n.tabServices),
           GroupCard(
             dividerInset: 62,
@@ -319,60 +326,42 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
             ],
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         SectionLabel(l10n.details),
         GroupCard(
-          dividerInset: 0,
+          dividerInset: 16,
           children: [
             _DetailRow(
-              label: l10n.addresses,
-              child: node.dns.isEmpty && node.addresses.isEmpty
-                  ? Text('—', style: mono)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (node.dns.isNotEmpty) ...[
-                          Text(node.dns, style: mono),
-                          const SizedBox(height: 2),
-                        ],
-                        for (final ip in node.addresses) ...[
-                          Text(ip, style: mono),
-                          const SizedBox(height: 2),
-                        ],
-                      ],
-                    ),
-            ),
-            _DetailRow(
-              label: l10n.owner,
-              child: Text(
-                node.owner.isEmpty ? '—' : node.owner,
-                style: context.listTitleStyle,
-              ),
-            ),
-            _DetailRow(
               label: l10n.connection,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: PathBadge(node: node),
+              child: PathBadge(node: node),
+            ),
+            if ((node.online ? null : node.lastSeenAt) case final seen?)
+              _DetailRow(
+                label: l10n.lastSeenLabel,
+                child: Text(l10n.lastSeen(seen, DateTime.now())),
               ),
-            ),
-            _DetailRow(
-              label: l10n.tags,
-              child: node.tags.isEmpty
-                  ? Text('—', style: context.listTitleStyle)
-                  : Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [for (final tag in node.tags) Chip(label: tag)],
-                    ),
-            ),
+            if (node.owner.isNotEmpty)
+              _DetailRow(label: l10n.owner, child: Text(node.owner)),
+            if (node.tags.isNotEmpty)
+              _DetailRow(
+                label: l10n.tags,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in node.tags)
+                      TonalChip(
+                        label: tag,
+                        color: scheme.surfaceContainerHigh,
+                        foregroundColor: scheme.onSurfaceVariant,
+                      ),
+                  ],
+                ),
+              ),
             if (node.expiryAt case final expiry?)
               _DetailRow(
                 label: l10n.keyExpiry,
-                child: Text(
-                  l10n.shortDate(expiry.toLocal()),
-                  style: context.listTitleStyle,
-                ),
+                child: Text(l10n.shortDate(expiry.toLocal())),
               ),
             _DetailRow(
               label: l10n.traffic,
@@ -596,6 +585,81 @@ class _PingLabel extends StatelessWidget {
   }
 }
 
+class _AddressRow extends StatefulWidget {
+  _AddressRow(this.value) : super(key: ValueKey(value));
+
+  final String value;
+
+  @override
+  State<_AddressRow> createState() => _AddressRowState();
+}
+
+class _AddressRowState extends State<_AddressRow> {
+  Timer? _reset;
+  bool? _copied;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    var success = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.value));
+    } on Exception {
+      success = false;
+    }
+    if (!mounted) return;
+    _reset?.cancel();
+    setState(() => _copied = success);
+    _reset = Timer(
+      const Duration(seconds: 3),
+      () => setState(() => _copied = null),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = context.colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      label: widget.value,
+      liveRegion: _copied != null,
+      value: switch (_copied) {
+        true => l10n.terminalCopied,
+        false => l10n.copyFailed,
+        null => null,
+      },
+      hint: l10n.copy,
+      onTap: _copy,
+      child: DecorationListItem(
+        onPressed: _copy,
+        minHeight: 48,
+        title: Text(
+          widget.value,
+          style: AppTextStyle.subheadline
+              .of(context)
+              .copyWith(fontFamily: 'DejaVuSansMono'),
+        ),
+        subtitle: _copied == false
+            ? Text(
+                l10n.copyFailed,
+                style: context.listCaptionStyle.copyWith(color: scheme.error),
+              )
+            : null,
+        trailing: _copied == true
+            ? GlyphIcon(Glyphs.check, size: 17, color: scheme.success)
+            : GlyphIcon(Glyphs.copy, size: 17, color: scheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
 class _DetailRow extends StatelessWidget {
   const _DetailRow({required this.label, required this.child});
 
@@ -604,20 +668,19 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 5),
-          child,
-        ],
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: 16,
+          overflowSpacing: 4,
+          overflowAlignment: OverflowBarAlignment.start,
+          children: [
+            Text(label, style: context.listTitleStyle),
+            DefaultTextStyle(style: context.listValueStyle, child: child),
+          ],
+        ),
       ),
     );
   }
@@ -690,70 +753,36 @@ class _AgentsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final tint = blocked ? scheme.tertiary : scheme.secondary;
+    final tint = blocked
+        ? scheme.warning
+        : working
+        ? scheme.success
+        : scheme.primary;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: TapFeedback(
-        onTap: onOpen,
-        shape: AppShape.all(AppCorner.xl),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: ShapeDecoration(
-            color: blocked
-                ? scheme.tertiaryContainer
-                : scheme.secondaryContainer,
-            shape: AppShape.all(AppCorner.xl),
+      child: Card(
+        onPressed: onOpen,
+        padding: EdgeInsets.zero,
+        radius: AppCorner.listGroup,
+        child: ListRow(
+          leading: ShapeBadge(
+            shape: blocked ? BlobShape.softBurst : BlobShape.cookie9,
+            color: tint.withValues(alpha: 0.14),
+            size: 38,
+            spin: working,
+            child: GlyphIcon(Glyphs2.agents, size: 20, color: tint),
           ),
-          child: Row(
-            children: [
-              ShapeBadge(
-                shape: blocked ? BlobShape.softBurst : BlobShape.cookie9,
-                color: tint.withValues(alpha: 0.18),
-                size: 44,
-                spin: working,
-                child: GlyphIcon(
-                  Glyphs2.agents,
-                  size: 20,
-                  color: blocked
-                      ? scheme.onTertiaryContainer
-                      : scheme.onSecondaryContainer,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.agentsTitle,
-                      style: AppTextStyle.body
-                          .of(context, emphasized: true)
-                          .copyWith(
-                            color: blocked
-                                ? scheme.onTertiaryContainer
-                                : scheme.onSecondaryContainer,
-                          ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      summary,
-                      style: AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(
-                            color: blocked
-                                ? scheme.onTertiaryContainer
-                                : scheme.onSecondaryContainer,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              GlyphIcon(
-                Glyphs.chevronForward,
-                size: 16,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
+          title: Text(l10n.agentsTitle),
+          subtitle: Text(
+            summary,
+            style: context.listCaptionStyle.copyWith(
+              color: blocked ? tint : null,
+            ),
+          ),
+          trailing: GlyphIcon(
+            Glyphs.chevronForward,
+            size: 16,
+            color: scheme.onSurfaceVariant,
           ),
         ),
       ),
