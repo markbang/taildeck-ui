@@ -5,7 +5,6 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../backend.dart';
-import '../data.dart';
 import '../l10n.dart';
 import '../glyphs.dart';
 import '../service_open.dart';
@@ -143,7 +142,13 @@ class _ServicesPageState extends State<ServicesPage> {
           Reveal(
             key: ValueKey('services-heading-$nodeName'),
             index: index,
-            child: _NodeHeading(name: nodeName, node: byName[nodeName]),
+            child: SectionLabel(
+              nodeName,
+              trailing: switch (byName[nodeName]) {
+                final node? => PathBadge(node: node),
+                null => null,
+              },
+            ),
           ),
           Reveal(
             key: ValueKey('services-card-$nodeName'),
@@ -202,40 +207,6 @@ class _ServicesPageState extends State<ServicesPage> {
           const SizedBox(height: 18),
         ],
       ],
-    );
-  }
-}
-
-class _NodeHeading extends StatelessWidget {
-  const _NodeHeading({required this.name, this.node});
-
-  final String name;
-  final NodeItem? node;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    final node = this.node;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
-      child: Row(
-        children: [
-          Text(
-            name,
-            style: AppTextStyle.footnote
-                .of(context, emphasized: true)
-                .copyWith(
-                  color: node?.online == false
-                      ? scheme.onSurfaceVariant
-                      : scheme.onSurface,
-                ),
-          ),
-          if (node != null) ...[
-            const SizedBox(width: 8),
-            PathBadge(node: node, compact: true),
-          ],
-        ],
-      ),
     );
   }
 }

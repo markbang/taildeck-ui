@@ -83,6 +83,52 @@ void main() {
     });
   }
 
+  testWidgets('relay label yields to the address on a narrow screen', (
+    tester,
+  ) async {
+    const ip = '100.123.200.99';
+    final bridge = _Bridge()
+      ..statusReply = {
+        ...FakeBridge.readyStatus,
+        'peers': [
+          {
+            'name': 'studio-macbook-air',
+            'ips': [ip],
+            'online': true,
+            'relay': 'tok',
+          },
+        ],
+      };
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _nodes(tester, bridge);
+    tester.view.physicalSize = const Size(320, 690);
+    await tester.pumpAndSettle();
+    final address = tester.getRect(find.text(ip));
+    expect(address.height, lessThan(30));
+    expect(
+      tester.getTopLeft(find.text('Relay · tok')).dy,
+      greaterThanOrEqualTo(address.bottom),
+    );
+  });
+
+  testWidgets('self card only repeats peers when traffic is expanded', (
+    tester,
+  ) async {
+    await _nodes(tester, _Bridge());
+    await tester.pumpAndSettle();
+    final self = find.text('This device · 100.64.0.1');
+    expect(find.text('bangwu'), findsOneWidget);
+    await tester.tap(self);
+    await tester.pumpAndSettle();
+    expect(find.text('bangwu'), findsNWidgets(2));
+    expect(find.text('0 B'), findsNWidgets(2));
+    await tester.tap(self);
+    await tester.pumpAndSettle();
+    expect(find.text('bangwu'), findsOneWidget);
+    expect(find.text('0 B'), findsNothing);
+  });
+
   testWidgets('a gap demotes the last snapshot and concurrent refreshes wait', (
     tester,
   ) async {

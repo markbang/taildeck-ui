@@ -56,10 +56,10 @@ The original is a single-accent dark Compose app. This version keeps the dark, d
 prism_ui's surfaces and stroke-icon engine:
 
 - **Per-OS device badges** — phone / laptop / monitor / server glyphs, tinted per platform, dimmed when offline
-- **Self card** — this device plus its active peers, tied together with a continuous elbow line
-- **Path badge** — `Direct` (bolt) vs `Relay · tok` as a single compact label instead of a bare dot
-- **Node detail** — action pills (SSH / Web / Ping), an Agents summary card, then one grouped details card,
-  including last-seen and key-expiry dates in the app's language
+- **Self card** — tap to show or hide bytes received and sent for each online peer
+- **Path badge** — the same Direct, Relay and Online labels on nodes and services
+- **Node detail** — tap an IP address or DNS name below the actions to copy just that value.
+  The details use two columns and stack when space is tight
 - **Services** — grouped by node with the node's own path state in the section header; add and edit with node,
   scheme, port and path, delete with a confirmation, and a 32-port scan through the node
 - **Service icons** — each row shows the site's own favicon: fetched through the node (never a third-party favicon

@@ -414,12 +414,17 @@ class NodeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final tint = node.online ? node.tint : scheme.onSurfaceVariant;
+    final foreground = scheme.brightness == Brightness.light && node.online
+        ? Color.lerp(tint, scheme.onSurface, 0.38)
+        : tint;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: ShapeDecoration(
-        color: node.tint.withValues(alpha: node.online ? 0.18 : 0.08),
+        color: tint.withValues(alpha: node.online ? 0.16 : 0.09),
         shape: AppShape.all(size * 0.32),
       ),
       child: GlyphIcon(
@@ -430,44 +435,37 @@ class NodeBadge extends StatelessWidget {
           _ => Glyphs2.nodes,
         },
         size: size * 0.52,
-        color: node.online ? node.tint : node.tint.withValues(alpha: 0.45),
+        color: foreground,
       ),
     );
   }
 }
 
 class PathBadge extends StatelessWidget {
-  const PathBadge({super.key, required this.node, this.compact = false});
+  const PathBadge({super.key, required this.node});
 
   final NodeItem node;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final direct = node.direct;
-    if (!node.online || (!direct && node.relay == null)) {
-      final l10n = AppLocalizations.of(context);
-      return Text(
-        node.online ? l10n.online : l10n.offline,
-        style: AppTextStyle.caption1
-            .of(context)
-            .copyWith(color: scheme.onSurfaceVariant),
-      );
-    }
-    final tint = direct ? scheme.primary : scheme.onSurfaceVariant;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GlyphIcon(direct ? Glyphs2.bolt : Glyphs2.relay, size: 13, color: tint),
-        const SizedBox(width: 4),
-        Text(
-          direct
-              ? AppLocalizations.of(context).direct
-              : AppLocalizations.of(context).relay(node.relay),
-          style: AppTextStyle.caption1.of(context).copyWith(color: tint),
-        ),
-      ],
+    final l10n = AppLocalizations.of(context);
+    final (label, tint) = switch (node) {
+      NodeItem(online: false) => (l10n.offline, scheme.onSurfaceVariant),
+      NodeItem(direct: true) => (l10n.direct, scheme.primary),
+      NodeItem(relay: final region?) => (
+        l10n.relay(region),
+        scheme.onSurfaceVariant,
+      ),
+      _ => (l10n.online, scheme.success),
+    };
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 116),
+      child: TonalChip(
+        label: label,
+        color: tint.withValues(alpha: 0.12),
+        foregroundColor: tint,
+      ),
     );
   }
 }
@@ -545,27 +543,27 @@ class TrafficLabel extends StatelessWidget {
 
 /// The elbow that ties a peer row to the self card, iOS-style.
 class Connector extends StatelessWidget {
-  const Connector({super.key, this.isFirst = false});
+  const Connector({super.key, required this.isLast});
 
-  final bool isFirst;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      size: const Size(22, 38),
+      size: const Size(22, 44),
       painter: _ConnectorPainter(
         color: Divider.colorOf(context),
-        isFirst: isFirst,
+        isLast: isLast,
       ),
     );
   }
 }
 
 class _ConnectorPainter extends CustomPainter {
-  const _ConnectorPainter({required this.color, required this.isFirst});
+  const _ConnectorPainter({required this.color, required this.isLast});
 
   final Color color;
-  final bool isFirst;
+  final bool isLast;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -576,8 +574,8 @@ class _ConnectorPainter extends CustomPainter {
     final midY = size.height / 2;
     final x = size.width - 8;
     canvas.drawLine(
-      Offset(x, isFirst ? midY : 0),
-      Offset(x, size.height),
+      Offset(x, 0),
+      Offset(x, isLast ? midY : size.height),
       paint,
     );
     canvas.drawLine(Offset(x, midY), Offset(size.width - 2, midY), paint);
@@ -590,7 +588,7 @@ class _ConnectorPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ConnectorPainter old) =>
-      old.color != color || old.isFirst != isFirst;
+      old.color != color || old.isLast != isLast;
 }
 
 class ServiceTile extends StatelessWidget {
