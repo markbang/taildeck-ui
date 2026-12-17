@@ -75,10 +75,11 @@ func td_herdr_connect(configJSON *C.char) *C.char {
 		if err != nil {
 			return fail(err)
 		}
-		herdrMu.Lock()
-		old := herdrConn
-		herdrConn = h
-		herdrMu.Unlock()
+		old, accepted := publishHerdr(id, h)
+		if !accepted {
+			h.Close()
+			return fail(errors.New("herdr connection superseded"))
+		}
 		if old != nil {
 			old.Close()
 		}
@@ -262,9 +263,22 @@ func currentHerdr() (*tsbridge.Herdr, error) {
 	return herdrConn, nil
 }
 
+// A timed-out dial can finish after close or a newer dial on another isolate.
+func publishHerdr(id int, h *tsbridge.Herdr) (*tsbridge.Herdr, bool) {
+	herdrMu.Lock()
+	defer herdrMu.Unlock()
+	if id != herdrSeq {
+		return nil, false
+	}
+	old := herdrConn
+	herdrConn = h
+	return old, true
+}
+
 func takeHerdr() *tsbridge.Herdr {
 	herdrMu.Lock()
 	defer herdrMu.Unlock()
+	herdrSeq++
 	h := herdrConn
 	herdrConn = nil
 	return h

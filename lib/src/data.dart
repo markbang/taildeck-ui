@@ -84,6 +84,8 @@ NodeItem nodeFromJson(Map<String, dynamic> json, {bool isSelf = false}) {
       if (ip is String && ip.isNotEmpty) ip,
   ];
   ips.sort((a, b) => (a.contains(':') ? 1 : 0) - (b.contains(':') ? 1 : 0));
+  // Tailscale reports a home DERP region even before the first packet.
+  final active = json['active'] == true;
   final relay = json['relay'] as String? ?? '';
   return NodeItem(
     name: json['name'] as String? ?? '',
@@ -92,8 +94,8 @@ NodeItem nodeFromJson(Map<String, dynamic> json, {bool isSelf = false}) {
     ips: ips,
     os: _nodeOs(json['os'] as String? ?? ''),
     online: json['online'] as bool? ?? false,
-    direct: (json['curAddr'] as String? ?? '').isNotEmpty,
-    relay: relay.isEmpty ? null : relay,
+    direct: active && (json['curAddr'] as String? ?? '').isNotEmpty,
+    relay: !active || relay.isEmpty ? null : relay,
     rx: _bytes((json['rxBytes'] as num?)?.toInt() ?? 0),
     tx: _bytes((json['txBytes'] as num?)?.toInt() ?? 0),
     tags: [

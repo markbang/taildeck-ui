@@ -83,6 +83,28 @@ void main() {
     });
   }
 
+  testWidgets('an idle peer with a home DERP is not an active relay', (
+    tester,
+  ) async {
+    final bridge = _Bridge()
+      ..statusReply = {
+        ...FakeBridge.readyStatus,
+        'peers': [
+          {
+            'name': 'idle',
+            'ips': ['100.64.0.2'],
+            'online': true,
+            'active': false,
+            'relay': 'tok',
+          },
+        ],
+      };
+    await _nodes(tester, bridge);
+    await tester.pumpAndSettle();
+    expect(find.text('idle'), findsOneWidget);
+    expect(find.text('Relay · tok'), findsNothing);
+  });
+
   testWidgets('relay label yields to the address on a narrow screen', (
     tester,
   ) async {
@@ -95,6 +117,7 @@ void main() {
             'name': 'studio-macbook-air',
             'ips': [ip],
             'online': true,
+            'active': true,
             'relay': 'tok',
           },
         ],

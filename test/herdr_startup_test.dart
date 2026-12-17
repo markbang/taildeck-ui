@@ -42,6 +42,20 @@ class _FakeBridge implements NativeBridge {
     ],
   };
 
+  static Map<String, dynamic> route({bool direct = false}) => {
+    ...readyStatus,
+    'peers': [
+      {
+        'name': 'bangwu',
+        'ips': ['100.64.0.2'],
+        'online': true,
+        'active': true,
+        'relay': 'tok',
+        if (direct) 'curAddr': '192.0.2.1:41641',
+      },
+    ],
+  };
+
   Map<String, dynamic> statusReply = readyStatus;
   final _events = StreamController<BridgeEvent>.broadcast();
   int herdrDials = 0;
@@ -104,8 +118,15 @@ class _FakeBridge implements NativeBridge {
   String logs() => '';
   @override
   int gatewayPort() => 0;
+  final pings = <String>[];
+  Completer<Map<String, dynamic>>? pingGate;
+
   @override
-  Future<Map<String, dynamic>> ping(String ip) async => const {};
+  Future<Map<String, dynamic>> ping(String ip) async {
+    pings.add(ip);
+    return await pingGate?.future ?? const {'derp': 'tok'};
+  }
+
   @override
   void pingCancel(String ip) {}
   @override
@@ -333,6 +354,25 @@ void main() {
   });
 
   group('HerdrController', () {
+    testWidgets(
+      'a silent dial is bounded and cannot restore a closed session',
+      (tester) async {
+        final bridge = _FakeBridge()..herdrGate = Completer<void>();
+        final herdr = HerdrController(bridge);
+        addTearDown(herdr.dispose);
+        final first = herdr.connect(node: 'bangwu');
+        await tester.pump(const Duration(seconds: 26));
+        await first;
+        expect(herdr.failure, HerdrFailure.timeout);
+        final retry = herdr.connect(node: 'bangwu');
+        await herdr.disconnect();
+        bridge.herdrGate!.complete();
+        await retry;
+        expect(herdr.link, HerdrLink.idle);
+        expect(herdr.agents, isEmpty);
+      },
+    );
+
     testWidgets('one dial, then the human failure', (tester) async {
       final bridge = _FakeBridge()
         ..herdrError = 'connect bangwu:22: lookup bangwu: no such host';
@@ -370,6 +410,79 @@ void main() {
       bridge: bridge,
       storage: _MemoryStorage()
         ..config = const StoredConfig(signedIn: true, herdrNode: 'bangwu'),
+    );
+
+    testWidgets('a slow relay can finish connecting without a retry', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..statusReply = _FakeBridge.route()
+        ..herdrGate = Completer<void>();
+      final backend = signedIn(bridge);
+      addTearDown(backend.dispose);
+      await backend.init();
+      await tester.pump(const Duration(seconds: 7));
+      bridge.herdrGate!.complete();
+      await tester.pump();
+      expect(backend.herdr!.failure, HerdrFailure.none);
+      expect(backend.herdr!.ready, isTrue);
+      expect(bridge.herdrDials, 1);
+    });
+
+    testWidgets('herdr probes its path without manual ping or holding up SSH', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..pingGate = Completer<Map<String, dynamic>>();
+      final backend = signedIn(bridge);
+      addTearDown(backend.dispose);
+      await backend.init();
+      await tester.pump();
+      expect(backend.herdr!.ready, isTrue);
+      expect(bridge.pings, ['100.64.0.2']);
+      bridge.statusReply = _FakeBridge.route(direct: true);
+      bridge.pingGate!.complete({'endpoint': '192.0.2.1:41641'});
+      await tester.pump();
+      expect(backend.peers.single.direct, isTrue);
+      await tester.pump(const Duration(seconds: 5));
+      expect(bridge.pings, hasLength(1));
+    });
+
+    testWidgets('relay discovery stops after three probes and never redials', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()..statusReply = _FakeBridge.route();
+      final backend = signedIn(bridge);
+      addTearDown(backend.dispose);
+      await backend.init();
+      for (var tick = 0; tick < 6; tick++) {
+        await tester.pump(const Duration(seconds: 5));
+      }
+      expect(bridge.pings, hasLength(3));
+      expect(backend.peers.single.direct, isFalse);
+      expect(backend.herdr!.ready, isTrue);
+      expect(bridge.herdrDials, 1);
+    });
+
+    testWidgets(
+      'discovery waits for a direct link to drop and respects manual ping',
+      (tester) async {
+        final bridge = _FakeBridge()
+          ..statusReply = _FakeBridge.route(direct: true);
+        final backend = signedIn(bridge);
+        addTearDown(backend.dispose);
+        await backend.init();
+        expect(bridge.pings, isEmpty);
+        bridge.statusReply = _FakeBridge.route();
+        bridge.pingGate = Completer<Map<String, dynamic>>();
+        final manual = backend.ping('100.64.0.2');
+        await tester.pump(const Duration(seconds: 5));
+        expect(bridge.pings, hasLength(1));
+        bridge.pingGate!.complete({'derp': 'tok'});
+        expect((await manual).ok, isTrue);
+        await tester.pump(const Duration(seconds: 5));
+        expect(bridge.pings, hasLength(2));
+      },
     );
 
     test('a Running status without a netmap is not ready', () async {
