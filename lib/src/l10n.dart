@@ -284,8 +284,8 @@ class AppLocalizations implements UiLocalizations {
       ? '找不到节点 $node —— 它在线吗？MagicDNS 开了吗？'
       : "Can't find node $node — is it online and is MagicDNS on?";
   String get herdrErrorTimeout => _zh
-      ? '节点没有响应，检查它是否在线。'
-      : 'The node did not answer; check that it is online.';
+      ? '连接 herdr 超时。请重试，或检查节点的 SSH 连接。'
+      : 'Connecting to herdr timed out. Retry or check SSH on the node.';
   String get herdrErrorUnreachable => _zh
       ? '连不上节点的 SSH，检查它是否在线。'
       : 'Could not reach the node over SSH; check that it is online.';

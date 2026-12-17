@@ -180,6 +180,8 @@ class TaildeckBackend extends ChangeNotifier {
   bool _herdrWakePending = false;
   bool _cancelStart = false;
   String _pingIp = '';
+  int _herdrProbes = 0;
+  bool _probingHerdr = false;
   bool _serviceRunning = false;
   bool? _batteryExempt;
 
@@ -731,6 +733,50 @@ class TaildeckBackend extends ChangeNotifier {
     return SshSession(bridge, id);
   }
 
+  /// Use the existing status ticks for a short burst of discovery, never a
+  /// keepalive. The relay remains usable even if no disco reply arrives.
+  Future<void> _probeHerdrPath() async {
+    final herdr = _herdr;
+    if (herdr == null ||
+        !tailnetReady ||
+        !_foreground ||
+        (!herdr.ready && herdr.link != HerdrLink.connecting)) {
+      return;
+    }
+    final peer = _peers
+        .where(
+          (p) =>
+              p.name == herdr.node ||
+              p.dns == herdr.node ||
+              p.ips.contains(herdr.node),
+        )
+        .firstOrNull;
+    if (peer == null || !peer.online || peer.ip.isEmpty) return;
+    if (peer.direct) {
+      _herdrProbes = 0;
+      return;
+    }
+    if (_herdrProbes >= 3 || _probingHerdr || _pingIp.isNotEmpty) return;
+    _herdrProbes++;
+    _probingHerdr = true;
+    final generation = _nodeGeneration;
+    final dial = herdr.dials;
+    try {
+      final reply = await _bridge!
+          .ping(peer.ip)
+          .timeout(const Duration(seconds: 6));
+      if (generation == _nodeGeneration &&
+          dial == herdr.dials &&
+          (reply['endpoint'] as String? ?? '').isNotEmpty) {
+        await refresh();
+      }
+    } on Exception {
+      // Manual ping can supersede discovery; neither decides SSH success.
+    } finally {
+      _probingHerdr = false;
+    }
+  }
+
   /// Attaches to herdr on [node] with the same SSH credentials as [auth]
   /// (`tailscale`, `key` or `password`). The target is kept for the next launch.
   Future<void> connectHerdr({
@@ -765,7 +811,7 @@ class TaildeckBackend extends ChangeNotifier {
       keyPath = key.path;
       passphrase = key.passphrase;
     }
-    await herdr.connect(
+    final connecting = herdr.connect(
       node: node,
       port: port,
       user: user,
@@ -773,7 +819,11 @@ class TaildeckBackend extends ChangeNotifier {
       keyPath: keyPath,
       passphrase: passphrase,
     );
-    if (herdr.ready) {
+    final dial = herdr.dials;
+    _herdrProbes = 0;
+    unawaited(_probeHerdrPath());
+    await connecting;
+    if (herdr.ready && herdr.dials == dial) {
       _herdrNode = node;
       _herdrUser = user;
       _herdrPort = port;
@@ -880,6 +930,7 @@ class TaildeckBackend extends ChangeNotifier {
     unawaited(_readBatteryExempt());
     final bridge = _bridge;
     if (bridge == null || !_started) return;
+    _herdrProbes = 0;
     try {
       bridge.networkChanged();
     } on BridgeException catch (error) {
@@ -1392,6 +1443,7 @@ class TaildeckBackend extends ChangeNotifier {
         target.auth == 'password') {
       return;
     }
+    final generation = _nodeGeneration;
     _herdrWaking = true;
     notifyListeners();
     try {
@@ -1406,7 +1458,7 @@ class TaildeckBackend extends ChangeNotifier {
       // The Agents page turns the failure into a sentence and offers Retry.
     } finally {
       _herdrWaking = false;
-      notifyListeners();
+      if (generation == _nodeGeneration) notifyListeners();
     }
   }
 
@@ -1475,7 +1527,11 @@ class TaildeckBackend extends ChangeNotifier {
 
   void _scheduleRefresh() {
     if (_refreshTimer != null || !_started) return;
-    _refreshTimer = Timer.periodic(_refreshInterval, (_) => refresh());
+    final generation = _nodeGeneration;
+    _refreshTimer = Timer.periodic(_refreshInterval, (_) async {
+      await refresh();
+      if (generation == _nodeGeneration) await _probeHerdrPath();
+    });
   }
 
   void _fail(Object error) {

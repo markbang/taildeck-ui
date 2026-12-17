@@ -80,9 +80,8 @@ enum HerdrFailure {
   }
 }
 
-/// One startup dial gets four seconds; a failure is reported and the page
-/// offers Retry instead of dialing again by itself.
-const herdrConnectTimeout = Duration(seconds: 4);
+/// Allow the native 20 s TCP dial plus time for SSH and the first socket RPC.
+const herdrConnectTimeout = Duration(seconds: 25);
 
 /// One agent pane as herdr reports it.
 class HerdrAgent {
@@ -557,6 +556,7 @@ class HerdrController extends ChangeNotifier {
   HerdrFailure _failure = HerdrFailure.none;
   bool _waking = false;
   int _dials = 0;
+  int _connectionGeneration = 0;
   int _failureDial = 0;
 
   final Map<String, List<HerdrCommand>> _commands = {};
@@ -618,6 +618,7 @@ class HerdrController extends ChangeNotifier {
     _resetAgentList();
     _connId = 0;
     _node = node;
+    final generation = ++_connectionGeneration;
     _dials++;
     _waking = true;
     _failure = HerdrFailure.none;
@@ -635,16 +636,19 @@ class HerdrController extends ChangeNotifier {
             passphrase: passphrase,
           )
           .timeout(herdrConnectTimeout);
+      if (generation != _connectionGeneration) return;
       _connId = (reply['id'] as num?)?.toInt() ?? 0;
       _link = HerdrLink.ready;
       _detail = '';
       _failure = HerdrFailure.none;
       _failureDial = 0;
       await refresh();
+      if (generation != _connectionGeneration) return;
       _waking = false;
       notifyListeners();
       return;
     } on Object catch (error) {
+      if (generation != _connectionGeneration) return;
       _detail = error is TimeoutException
           ? 'connect timed out'
           : _message(error);
@@ -675,6 +679,7 @@ class HerdrController extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    _connectionGeneration++;
     _resetAgentList();
     _connId = 0;
     _link = HerdrLink.idle;
@@ -1039,6 +1044,7 @@ class HerdrController extends ChangeNotifier {
   void dispose() {
     // The Go side closes the socket on td_stop / td_logout; closing it from
     // here would race the event callback teardown.
+    _connectionGeneration++;
     _resetAgentList();
     super.dispose();
   }
