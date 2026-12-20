@@ -116,7 +116,7 @@ screen_size() {
 adb uninstall "$app" > /dev/null 2>&1 || true
 adb install -g "$apk" > "$out/install.txt" 2>&1 || fail "adb install failed, see install.txt"
 launch_url "taildeck://preview/?login=1&lang=en&splash=0"
-wait_for "Continue in browser" 60 || fail "the login page never opened; see ui.xml"
+wait_for "Sign in to Tailscale" 60 || fail "the login page never opened; see ui.xml"
 adb exec-out screencap -p > "$out/login.png" || fail "login reference screenshot failed"
 note "login reference: $out/login.png"
 

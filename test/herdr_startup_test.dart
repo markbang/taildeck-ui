@@ -221,7 +221,7 @@ Widget _nodesApp(TaildeckBackend backend) => MediaQuery(
     supportedLocales: const [Locale('en'), Locale('zh')],
     home: BackendScope(
       backend: backend,
-      child: NodesPage(onOpenNode: (_) {}, onToggleTheme: () {}),
+      child: NodesPage(onOpenNode: (_) {}),
     ),
   ),
 );

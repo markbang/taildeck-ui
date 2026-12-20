@@ -49,7 +49,7 @@ class SavedConnection {
   /// The key used with [SshAuth.key]; empty otherwise.
   final String identityId;
 
-  /// A tap acts on this connection without the menu.
+  /// Whether the device has a remembered one-tap action button.
   bool get ready =>
       action == ConnectionAction.ping || (auth != null && user.isNotEmpty);
 
@@ -87,8 +87,8 @@ Map<String, SavedConnection> migrateSshLogins(
 
 enum TapPlan { menu, dial, sheet, ping }
 
-/// What a tap on a device does with what was saved for it. Password auth asks
-/// for the password every time, since it is never stored.
+/// What a device's saved-action button does with what was saved for it.
+/// Password auth asks for the password every time, since it is never stored.
 TapPlan planTap(SavedConnection? saved) {
   if (saved == null || !saved.ready) return TapPlan.menu;
   if (saved.action == ConnectionAction.ping) return TapPlan.ping;

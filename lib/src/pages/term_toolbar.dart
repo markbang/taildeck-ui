@@ -91,77 +91,106 @@ class TerminalToolbar extends StatelessWidget {
                 : const SizedBox(width: double.infinity),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + bottomInset),
+            padding: EdgeInsets.fromLTRB(6, 0, 6, 8 + bottomInset),
             child: _FrostedPanel(
               palette: palette,
               child: SizedBox(
                 height: 48,
-                child: Row(
-                  children: [
-                    _CapsuleItem(
-                      label: 'Ctrl',
-                      active:
-                          mods.isArmed(TerminalMod.ctrl) ||
-                          mods.isLocked(TerminalMod.ctrl),
-                      onTap: () => onModifier(TerminalMod.ctrl),
-                      palette: palette,
-                      semanticLabel: l10n.terminalKeyName('ctrl'),
-                      semanticValue: mods.isLocked(TerminalMod.ctrl)
-                          ? l10n.terminalKeyLocked
-                          : mods.isArmed(TerminalMod.ctrl)
-                          ? l10n.terminalKeyArmed
-                          : null,
-                    ),
-                    _CapsuleItem(
-                      label: 'Esc',
-                      onTap: () => onKey(terminalKeyById('esc')!),
-                      palette: palette,
-                      semanticLabel: l10n.terminalKeyName('esc'),
-                    ),
-                    _CapsuleItem(
-                      label: 'Tab',
-                      onTap: () => onKey(terminalKeyById('tab')!),
-                      palette: palette,
-                      semanticLabel: l10n.terminalKeyName('tab'),
-                    ),
-                    _CapsuleItem(
-                      glyph: Glyphs2.dpad,
-                      active: expanded,
-                      onTap: onToggleExpanded,
-                      palette: palette,
-                      semanticLabel: l10n.terminalArrowKeys,
-                      semanticValue: expanded ? l10n.terminalKeyOn : null,
-                    ),
-                    _CapsuleItem(
-                      glyph: Glyphs2.bolt,
-                      onTap: onSnippets,
-                      palette: palette,
-                      semanticLabel: l10n.terminalSnippets,
-                    ),
-                    _CapsuleItem(
-                      glyph: Glyphs.paste,
-                      onTap: onPaste,
-                      palette: palette,
-                      semanticLabel: l10n.terminalPasteButton,
-                    ),
-                    _CapsuleItem(
-                      flex: 2,
-                      glyph: Glyphs2.compose,
-                      label: l10n.terminalCompose,
-                      onTap: onCompose,
-                      palette: palette,
-                      semanticLabel: l10n.terminalCompose,
-                    ),
-                    _CapsuleItem(
-                      glyph: Glyphs2.keyboard,
-                      active: keyboardVisible,
-                      onTap: onKeyboard,
-                      palette: palette,
-                      semanticLabel: keyboardVisible
-                          ? l10n.terminalHideKeyboard
-                          : l10n.terminalShowKeyboard,
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scrollable = constraints.maxWidth < 396;
+                    final items = [
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-ctrl'),
+                        label: 'Ctrl',
+                        active:
+                            mods.isArmed(TerminalMod.ctrl) ||
+                            mods.isLocked(TerminalMod.ctrl),
+                        locked: mods.isLocked(TerminalMod.ctrl),
+                        onTap: () => onModifier(TerminalMod.ctrl),
+                        palette: palette,
+                        semanticLabel: l10n.terminalKeyName('ctrl'),
+                        semanticValue: mods.isLocked(TerminalMod.ctrl)
+                            ? l10n.terminalKeyLocked
+                            : mods.isArmed(TerminalMod.ctrl)
+                            ? l10n.terminalKeyArmed
+                            : null,
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-esc'),
+                        label: 'Esc',
+                        onTap: () => onKey(terminalKeyById('esc')!),
+                        palette: palette,
+                        semanticLabel: l10n.terminalKeyName('esc'),
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-tab'),
+                        label: 'Tab',
+                        onTap: () => onKey(terminalKeyById('tab')!),
+                        palette: palette,
+                        semanticLabel: l10n.terminalKeyName('tab'),
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-dpad'),
+                        glyph: Glyphs2.dpad,
+                        active: expanded,
+                        onTap: onToggleExpanded,
+                        palette: palette,
+                        semanticLabel: l10n.terminalArrowKeys,
+                        semanticValue: expanded ? l10n.terminalKeyOn : null,
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-snippets'),
+                        glyph: Glyphs2.bolt,
+                        onTap: onSnippets,
+                        palette: palette,
+                        semanticLabel: l10n.terminalSnippets,
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-paste'),
+                        glyph: Glyphs.paste,
+                        onTap: onPaste,
+                        palette: palette,
+                        semanticLabel: l10n.terminalPasteButton,
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-compose'),
+                        flex: 2,
+                        minWidth: 84,
+                        glyph: Glyphs2.compose,
+                        label: l10n.terminalCompose,
+                        onTap: onCompose,
+                        palette: palette,
+                        semanticLabel: l10n.terminalCompose,
+                        expand: !scrollable,
+                      ),
+                      _CapsuleItem(
+                        itemKey: const ValueKey('terminal-key-keyboard'),
+                        glyph: Glyphs2.keyboard,
+                        active: keyboardVisible,
+                        onTap: onKeyboard,
+                        palette: palette,
+                        semanticLabel: keyboardVisible
+                            ? l10n.terminalHideKeyboard
+                            : l10n.terminalShowKeyboard,
+                        expand: !scrollable,
+                      ),
+                    ];
+                    if (scrollable) {
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(children: items),
+                      );
+                    }
+                    return Row(children: items);
+                  },
                 ),
               ),
             ),
@@ -213,13 +242,18 @@ class _CapsuleItem extends StatelessWidget {
     required this.onTap,
     required this.palette,
     required this.semanticLabel,
+    this.itemKey,
     this.label,
     this.glyph,
     this.active = false,
+    this.locked = false,
     this.flex = 1,
+    this.minWidth = 44,
+    this.expand = true,
     this.semanticValue,
   });
 
+  final Key? itemKey;
   final VoidCallback onTap;
   final TerminalPalette palette;
   final String semanticLabel;
@@ -227,63 +261,98 @@ class _CapsuleItem extends StatelessWidget {
   final String? label;
   final Glyph? glyph;
   final bool active;
+  final bool locked;
   final int flex;
+  final double minWidth;
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
     final color = active ? palette.accent : palette.foreground;
-    return Expanded(
-      flex: flex,
-      child: Semantics(
-        container: true,
-        button: true,
-        selected: active,
-        label: semanticLabel,
-        value: semanticValue,
-        excludeSemantics: true,
+    final button = Semantics(
+      container: true,
+      button: true,
+      selected: active,
+      label: semanticLabel,
+      value: semanticValue,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: TapFeedback(
+        key: itemKey,
         onTap: onTap,
-        child: TapFeedback(
-          onTap: onTap,
-          excludeFromSemantics: true,
-          shape: AppShape.full,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
-            margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            decoration: ShapeDecoration(
-              color: active
-                  ? palette.accent.withValues(alpha: 0.18)
-                  : const Color(0x00000000),
-              shape: AppShape.all(10),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (glyph case final glyph?)
-                  GlyphIcon(glyph, size: 17, color: color),
-                if (glyph != null && label != null) const SizedBox(width: 4),
-                if (label case final label?)
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.fade,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.1,
-                        fontWeight: FontWeight.w600,
-                        color: color,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                  ),
-              ],
+        excludeFromSemantics: true,
+        shape: AppShape.full,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: minWidth, minHeight: 48),
+          child: SizedBox(
+            height: 48,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeOut,
+              margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+              padding: EdgeInsets.symmetric(horizontal: expand ? 4 : 8),
+              decoration: ShapeDecoration(
+                color: active
+                    ? palette.accent.withValues(alpha: locked ? 0.24 : 0.16)
+                    : const Color(0x00000000),
+                shape: AppShape.all(10).copyWith(
+                  side: active
+                      ? BorderSide(
+                          color: palette.accent.withValues(
+                            alpha: locked ? 0.85 : 0.45,
+                          ),
+                          width: locked ? 1.25 : 0.75,
+                        )
+                      : BorderSide.none,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (glyph case final glyph?)
+                    GlyphIcon(glyph, size: 17, color: color),
+                  if (glyph != null && label != null) const SizedBox(width: 4),
+                  if (label case final label?)
+                    expand
+                        ? Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.fade,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.1,
+                                fontWeight: FontWeight.w600,
+                                color: color,
+                                decoration: locked
+                                    ? TextDecoration.underline
+                                    : TextDecoration.none,
+                              ),
+                            ),
+                          )
+                        : Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.1,
+                              fontWeight: FontWeight.w600,
+                              color: color,
+                              decoration: locked
+                                  ? TextDecoration.underline
+                                  : TextDecoration.none,
+                            ),
+                          ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
+    return expand ? Expanded(flex: flex, child: button) : button;
   }
 }

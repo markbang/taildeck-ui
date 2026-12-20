@@ -148,20 +148,13 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         Text(
                           'Taildeck',
                           style: AppTextStyle.largeTitle.of(
                             context,
                             emphasized: true,
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          l10n.tagline,
-                          style: AppTextStyle.body
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: 28),
                         _StageSwap(
@@ -190,26 +183,17 @@ class _LoginPageState extends State<LoginPage> {
                         ],
                         if (showError) ...[
                           const SizedBox(height: 14),
-                          InlineNotice(
-                            text: '${l10n.signInFailed}: ${backend.error}',
+                          Semantics(
+                            liveRegion: true,
+                            child: InlineNotice(
+                              text: '${l10n.signInFailed}: ${backend.error}',
+                            ),
                           ),
                         ],
                         if (!live && !kIsWeb) ...[
                           const SizedBox(height: 14),
                           InlineNotice(text: l10n.backendUnavailable),
                         ],
-                        const SizedBox(height: 22),
-                        Text(
-                          l10n.worksWith,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.7,
-                                ),
-                              ),
-                        ),
                       ],
                     ),
                   ),
@@ -229,6 +213,7 @@ class _LoginPageState extends State<LoginPage> {
       keyController: _key,
       controlController: _control,
       connectEnabled: !_busy,
+      requireKey: true,
       busy: _busy,
       onToggleAuthKey: () => setState(() => _authKey = !_authKey),
       onToggleAdvanced: () => setState(() => _advanced = !_advanced),
@@ -244,6 +229,7 @@ class _LoginPageState extends State<LoginPage> {
       keyController: _key,
       controlController: _control,
       connectEnabled: true,
+      requireKey: false,
       busy: _busy,
       onToggleAuthKey: () => setState(() => _authKey = !_authKey),
       onToggleAdvanced: () => setState(() => _advanced = !_advanced),
@@ -303,23 +289,30 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                     ),
                   ),
-                  IconButton(
-                    icon: const GlyphIcon(Glyphs.copy, size: 18),
-                    tooltip: l10n.copy,
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: url));
-                      if (context.mounted) {
-                        showMotionSnack(context, l10n.terminalCopied);
-                      }
-                    },
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                    child: IconButton(
+                      icon: const GlyphIcon(Glyphs.copy, size: 18),
+                      tooltip: l10n.copy,
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: url));
+                        if (context.mounted) {
+                          showMotionSnack(context, l10n.terminalCopied);
+                        }
+                      },
+                    ),
                   ),
                 ],
               ),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           TextButton(
             onPressed: onCancel,
+            style: ButtonStyle.from(minimumSize: const Size(44, 44)),
             child: Text(
               l10n.cancel,
               style: AppTextStyle.footnote
@@ -340,6 +333,7 @@ class _Choices extends StatelessWidget {
     required this.keyController,
     required this.controlController,
     required this.connectEnabled,
+    required this.requireKey,
     required this.busy,
     required this.onToggleAuthKey,
     required this.onToggleAdvanced,
@@ -352,6 +346,7 @@ class _Choices extends StatelessWidget {
   final TextEditingController keyController;
   final TextEditingController controlController;
   final bool connectEnabled;
+  final bool requireKey;
   final bool busy;
   final VoidCallback onToggleAuthKey;
   final VoidCallback onToggleAdvanced;
@@ -365,100 +360,195 @@ class _Choices extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          radius: AppCorner.xxl,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _OptionRow(
-                glyph: Glyphs2.globe,
-                title: l10n.continueInBrowser,
-                subtitle: l10n.signInToControlServer,
-                onTap: busy ? null : onBrowser,
-                trailing: busy
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: ActivityIndicator(size: 16),
-                      )
-                    : GlyphIcon(
-                        Glyphs.chevronForward,
-                        size: 16,
-                        color: scheme.onSurfaceVariant.opacity50,
-                      ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 4),
-                child: Divider(height: 0.5, thickness: 0.5),
-              ),
-              _OptionRow(
-                glyph: Glyphs2.bolt,
-                title: l10n.useAuthKey,
-                subtitle: authKey ? null : l10n.pasteKey,
-                onTap: busy ? null : onToggleAuthKey,
-                trailing: GlyphIcon(
-                  authKey ? Glyphs.chevronDown : Glyphs.chevronForward,
-                  size: 16,
-                  color: scheme.onSurfaceVariant.opacity50,
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controlController,
+          builder: (context, value, _) {
+            final customServer = advanced && value.text.trim().isNotEmpty;
+            final primaryLabel = customServer
+                ? l10n.signInToControlServer
+                : l10n.signInToTailscale;
+            return Semantics(
+              container: true,
+              button: true,
+              label: primaryLabel,
+              hint: l10n.continueInBrowser,
+              value: busy ? l10n.pleaseWait : null,
+              enabled: !busy,
+              onTap: busy ? null : onBrowser,
+              excludeSemantics: true,
+              child: FilledButton(
+                onPressed: busy ? null : onBrowser,
+                style: ButtonStyle.from(
+                  minimumSize: const Size(double.infinity, 48),
                 ),
-              ),
-              ExpandVisibility(
-                visible: authKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 4),
-                      child: Divider(height: 0.5, thickness: 0.5),
-                    ),
-                    // An inline value in the card's own row, as the grouped
-                    // forms draw one: no box of its own.
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: TextField(
-                        controller: keyController,
-                        enabled: !busy,
-                        obscureText: true,
-                        style: AppTextStyle.footnote
-                            .of(context)
-                            .copyWith(
-                              fontFamily: 'DejaVuSansMono',
-                              fontSize: 13,
-                            ),
-                        decoration: InputDecoration.collapsed(
-                          hintText: l10n.pasteKey,
-                        ),
+                    if (busy)
+                      ActivityIndicator(
+                        size: 18,
+                        semanticLabel: l10n.pleaseWait,
+                      )
+                    else
+                      const GlyphIcon(Glyphs2.globe, size: 18),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        primaryLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    LoadingButton(
-                      label: l10n.connect,
-                      loading: busy,
-                      onPressed: connectEnabled ? onConnect : null,
                     ),
                   ],
                 ),
               ),
-            ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        GroupSurface(
+          child: ClipRSuperellipse(
+            borderRadius: AppRadius.all(AppCorner.listGroup),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  button: true,
+                  expanded: authKey,
+                  enabled: !busy,
+                  label: l10n.useAuthKey,
+                  onTap: busy ? null : onToggleAuthKey,
+                  excludeSemantics: true,
+                  child: TapFeedback(
+                    onTap: busy ? null : onToggleAuthKey,
+                    excludeFromSemantics: true,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            GlyphIcon(
+                              Glyphs2.key,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                l10n.useAuthKey,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.listTitleStyle,
+                              ),
+                            ),
+                            GlyphIcon(
+                              authKey
+                                  ? Glyphs.chevronDown
+                                  : Glyphs.chevronForward,
+                              size: 16,
+                              color: scheme.onSurfaceVariant.opacity50,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                ExpandVisibility(
+                  visible: authKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Divider(height: 0.5, thickness: 0.5),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: keyController,
+                          builder: (context, value, _) {
+                            final canConnect =
+                                connectEnabled &&
+                                (!requireKey || value.text.trim().isNotEmpty);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: Semantics(
+                                      label: l10n.useAuthKey,
+                                      child: TextField(
+                                        controller: keyController,
+                                        enabled: !busy,
+                                        obscureText: true,
+                                        onSubmitted: (_) {
+                                          if (canConnect) onConnect();
+                                        },
+                                        style: AppTextStyle.footnote
+                                            .of(context)
+                                            .copyWith(
+                                              fontFamily: 'DejaVuSansMono',
+                                              fontSize: 13,
+                                            ),
+                                        decoration: InputDecoration.collapsed(
+                                          hintText: l10n.pasteKey,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                LoadingButton(
+                                  label: l10n.connect,
+                                  loading: busy,
+                                  onPressed: canConnect ? onConnect : null,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        TextButton(
-          onPressed: busy ? null : onToggleAdvanced,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                l10n.controlServer,
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: scheme.primary),
+        const SizedBox(height: 12),
+        Center(
+          child: Semantics(
+            expanded: advanced,
+            child: TextButton(
+              onPressed: busy ? null : onToggleAdvanced,
+              style: ButtonStyle.from(minimumSize: const Size(44, 44)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    l10n.controlServer,
+                    style: AppTextStyle.footnote
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(width: 4),
+                  GlyphIcon(
+                    advanced ? Glyphs.chevronDown : Glyphs.chevronForward,
+                    size: 14,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
               ),
-              GlyphIcon(
-                advanced ? Glyphs.chevronDown : Glyphs.chevronForward,
-                size: 14,
-                color: scheme.primary,
-              ),
-            ],
+            ),
           ),
         ),
         ExpandVisibility(
@@ -476,62 +566,6 @@ class _Choices extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _OptionRow extends StatelessWidget {
-  const _OptionRow({
-    required this.glyph,
-    required this.title,
-    this.subtitle,
-    this.trailing,
-    this.onTap,
-  });
-
-  final Glyph glyph;
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    return TapFeedback(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                color: scheme.primary.withValues(alpha: 0.14),
-                shape: AppShape.all(11),
-              ),
-              child: GlyphIcon(glyph, size: 18, color: scheme.primary),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: context.listTitleStyle),
-                  if (subtitle != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Text(subtitle!, style: context.listCaptionStyle),
-                    ),
-                ],
-              ),
-            ),
-            ?trailing,
-          ],
-        ),
-      ),
     );
   }
 }

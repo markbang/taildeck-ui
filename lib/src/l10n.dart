@@ -20,13 +20,13 @@ class AppLocalizations implements UiLocalizations {
   /// Whether the app is drawing Chinese copy.
   bool get isZh => _zh;
 
-  String get tabNodes => _zh ? '节点' : 'Nodes';
+  String get tabNodes => _zh ? '设备' : 'Nodes';
   String get tabServices => _zh ? '服务' : 'Services';
-  String get tabAgents => _zh ? '代理' : 'Agents';
+  String get tabAgents => _zh ? 'AI 助手' : 'Agents';
   String get tabSettings => _zh ? '设置' : 'Settings';
 
-  String get searchNodes => _zh ? '搜索节点' : 'Search nodes';
-  String get nodesEmpty => _zh ? '还没有节点。' : 'No nodes yet.';
+  String get searchNodes => _zh ? '搜索设备' : 'Search nodes';
+  String get nodesEmpty => _zh ? '还没有设备。' : 'No nodes yet.';
   String thisDevice(String ip) => _zh ? '本机 · $ip' : 'This device · $ip';
   String get thisDeviceSection => _zh ? '本机' : 'This device';
   String get online => _zh ? '在线' : 'Online';
@@ -139,8 +139,11 @@ class AppLocalizations implements UiLocalizations {
   String get back => _zh ? '返回' : 'Back';
   String get backAgainToExit => _zh ? '再按一次返回键退出' : 'Press back again to exit';
   String get ssh => 'SSH';
+  String get connectSsh => _zh ? '连接 SSH' : 'Connect SSH';
   String get sshUser => _zh ? '用户' : 'User';
   String get sshPort => _zh ? '端口' : 'Port';
+  String get sshAdvanced => _zh ? '高级选项' : 'Advanced';
+  String sshPortSummary(String port) => _zh ? '端口 $port' : 'Port $port';
   String get sshAuth => _zh ? '认证方式' : 'Authentication';
   String get sshUserRequired => _zh ? '请输入用户名' : 'Enter a username';
   String get sshUserInvalid => _zh
@@ -155,16 +158,19 @@ class AppLocalizations implements UiLocalizations {
       _zh ? '连接失败：$reason' : 'Could not connect: $reason';
   String get web => _zh ? '网页' : 'Web';
   String get ping => _zh ? '延迟' : 'Ping';
-  String get agentsTitle => _zh ? '代理' : 'Agents';
-  String agentsCount(int count) => _zh ? '$count 个代理' : '$count agents';
+  String get pingAction => _zh ? '测延迟' : 'Ping';
+  String quickActionSemantics(String action, String node) => '$action $node';
+  String get agentsTitle => _zh ? 'AI 助手' : 'Agents';
+  String agentsCount(int count) => _zh ? '$count 个助手' : '$count agents';
   String agentsWorkingCount(int count) =>
       _zh ? '$count 个在工作' : '$count working';
   String agentsBlockedCount(int count) =>
       _zh ? '$count 个在等输入' : '$count blocked';
   String agentsSummary(int total, int working) =>
-      _zh ? '$total 个代理 · $working 个运行中' : '$total agents · $working working';
+      _zh ? '$total 个助手 · $working 个运行中' : '$total agents · $working working';
   String get details => _zh ? '详情' : 'Details';
-  String get peerTraffic => _zh ? '在线节点流量' : 'Online peer traffic';
+  String get deviceDetails => _zh ? '设备详情' : 'Device details';
+  String get peerTraffic => _zh ? '在线设备流量' : 'Online peer traffic';
   String trafficSemantics(String rx, String tx) =>
       _zh ? '接收 $rx，发送 $tx' : 'Received $rx, sent $tx';
   String get lastSeenLabel => _zh ? '上次在线' : 'Last seen';
@@ -182,11 +188,13 @@ class AppLocalizations implements UiLocalizations {
   String get deleteService => _zh ? '删除服务' : 'Delete service';
   String deleteServiceBody(String name) =>
       _zh ? '将删除「$name」，此操作不可撤销。' : 'Delete “$name”? This cannot be undone.';
-  String get serviceNode => _zh ? '节点' : 'Node';
+  String get serviceNode => _zh ? '设备' : 'Node';
   String get serviceName => _zh ? '名称' : 'Name';
-  String get serviceNameHint => _zh ? '默认使用端口号' : 'Defaults to the port';
+  String get serviceNameHint => _zh ? '选填' : 'Optional';
   String get serviceScheme => _zh ? '协议' : 'Scheme';
+  String get serviceSchemeAndPath => _zh ? '协议与路径' : 'Scheme & path';
   String get servicePort => _zh ? '端口' : 'Port';
+  String get servicePortHint => _zh ? '请输入端口' : 'Enter port';
   String get portInvalid => _zh ? '端口必须在 1–65535 之间' : 'Port must be 1–65535';
   String get suggestions => _zh ? '可选值' : 'Suggestions';
   String get servicePath => _zh ? '路径' : 'Path';
@@ -204,7 +212,8 @@ class AppLocalizations implements UiLocalizations {
       : 'The gateway is not running, so this cannot open in a browser. Sign in to the tailnet first.';
   String get serviceOpenFailed =>
       _zh ? '无法打开浏览器' : 'Could not open the browser';
-  String get scanPorts => _zh ? '扫描常用端口' : 'Scan common ports';
+  String get noServicesNode => _zh ? '暂无服务' : 'No services yet';
+  String get scanPorts => _zh ? '扫描端口' : 'Scan ports';
   String get scanning => _zh ? '正在扫描…' : 'Scanning…';
   String scanFound(int count) =>
       _zh ? '发现 $count 个开放端口' : '$count open ports found';
@@ -224,7 +233,7 @@ class AppLocalizations implements UiLocalizations {
   String get working => _zh ? '运行中' : 'Working';
   String get idle => _zh ? '空闲' : 'Idle';
   String get done => _zh ? '已完成' : 'Done';
-  String get newAgent => _zh ? '新建代理' : 'New agent';
+  String get newAgent => _zh ? '新建助手' : 'New agent';
   String get harness => _zh ? '运行器' : 'Harness';
   String get project => _zh ? '项目' : 'Project';
   String get task => _zh ? '任务' : 'Task';
@@ -234,7 +243,7 @@ class AppLocalizations implements UiLocalizations {
   String get blocked => _zh ? '待确认' : 'Blocked';
   String get herdrConnectTitle => _zh ? '连接 herdr' : 'Connect herdr';
   String get herdrConnected => _zh ? 'herdr 已连接' : 'Connected to herdr';
-  String get herdrLoadingAgents => _zh ? '正在读取代理列表…' : 'Loading agents…';
+  String get herdrLoadingAgents => _zh ? '正在读取助手列表…' : 'Loading agents…';
   String get herdrDialing => _zh ? '正在连接 herdr…' : 'Connecting to herdr…';
   String get herdrTimedOut => _zh ? '连接 herdr 超时' : 'Connection to herdr timed out';
   String get herdrNotInstalled =>
@@ -246,7 +255,7 @@ class AppLocalizations implements UiLocalizations {
       _zh ? '尚未连接 herdr。' : 'Not connected to herdr.';
   String get herdrDropped =>
       _zh ? 'herdr 连接已断开。' : 'The herdr connection closed.';
-  String get herdrNoAgents => _zh ? '暂无代理' : 'No agents yet';
+  String get herdrNoAgents => _zh ? '暂无助手' : 'No agents yet';
   String get herdrNeedsBackend => _zh
       ? '此版本无法连接 herdr。'
       : 'This build cannot connect to herdr.';
@@ -272,7 +281,7 @@ class AppLocalizations implements UiLocalizations {
       : 'The node and its apps load as soon as it is up.';
   String herdrConnecting(String node) =>
       _zh ? '正在连接 herdr · $node' : 'Connecting to herdr · $node';
-  String get herdrAgentsLoadFailed => _zh ? '无法更新代理列表，请重试。' : 'Could not update the agent list. Try again.';
+  String get herdrAgentsLoadFailed => _zh ? '无法更新助手列表，请重试。' : 'Could not update the agent list. Try again.';
   String get herdrRetry => _zh ? '重试' : 'Retry';
   String get herdrConnectionSettings =>
       _zh ? '连接设置' : 'Connection settings';
@@ -325,16 +334,16 @@ class AppLocalizations implements UiLocalizations {
       : 'Start with a lowercase letter; a-z 0-9 _ - only';
   String get agentNameTaken => _zh ? '这个名称已被占用' : 'That name is taken';
   String get agentScreenMode => _zh
-      ? '这个代理没有可读的会话记录，下面是当前屏幕。'
+      ? '这个助手没有可读的会话记录，下面是当前屏幕。'
       : 'This agent keeps no readable transcript — showing its screen.';
   String get agentTruncated => _zh
       ? '只显示最近的消息，可以读取更早的记录。'
       : 'Only recent messages are shown; earlier ones can be loaded.';
   String get agentLoadEarlier => _zh ? '读取更早记录' : 'Load earlier';
   String get agentNoMessages => _zh ? '还没有消息。' : 'No messages yet.';
-  String get agentPromptHint => _zh ? '发消息给代理…' : 'Message the agent…';
+  String get agentPromptHint => _zh ? '发消息给助手…' : 'Message the agent…';
   String get agentSend => _zh ? '发送' : 'Send';
-  String get agentRestart => _zh ? '重启代理' : 'Restart agent';
+  String get agentRestart => _zh ? '重启助手' : 'Restart agent';
   String get agentRestartBody => _zh
       ? '退出当前进程并按同一会话重新启动，参数会保留。'
       : 'Quits the agent and reopens the same session with its flags.';
@@ -344,17 +353,17 @@ class AppLocalizations implements UiLocalizations {
       _zh ? '重启失败：$error' : 'Restart failed: $error';
   String get agentModel => _zh ? '模型' : 'Model';
   String get agentModelEmpty =>
-      _zh ? '这个代理没有报告可切换的模型。' : 'This agent reports no models to switch to.';
+      _zh ? '这个助手没有报告可切换的模型。' : 'This agent reports no models to switch to.';
   String get agentModelPanel => _zh ? '模型与思考强度' : 'Model and thinking';
   String get agentEffort => _zh ? '思考强度' : 'Thinking level';
-  String get agentModelSession => _zh ? '代理' : 'Agent';
+  String get agentModelSession => _zh ? '助手' : 'Agent';
   String get agentModelNextTurn =>
-      _zh ? '从代理的下一轮开始生效。' : 'Applies from the agent’s next turn.';
+      _zh ? '从助手的下一轮开始生效。' : 'Applies from the agent’s next turn.';
   String get agentModelFixed => _zh
-      ? 'herdr 不能切换这个代理的模型。'
+      ? 'herdr 不能切换这个助手的模型。'
       : 'herdr can’t switch this agent’s model.';
   String get agentModelBusy =>
-      _zh ? '等代理做完这一轮再切换。' : 'Switch once the agent has finished this turn.';
+      _zh ? '等助手做完这一轮再切换。' : 'Switch once the agent has finished this turn.';
   String agentModelCapsule(String model, String effort) => effort.isEmpty
       ? (_zh ? '模型：$model' : 'Model: $model')
       : (_zh ? '模型：$model，思考强度 $effort' : 'Model: $model, thinking $effort');
@@ -370,10 +379,10 @@ class AppLocalizations implements UiLocalizations {
   String get agentModelDetails => _zh ? '本会话的模型' : 'This session’s model';
   String get agentModelUnknown => _zh ? '尚未记录' : 'Not recorded yet';
   String agentModelPending(String target) => _zh
-      ? '已切换到 $target，代理下一轮起生效。'
+      ? '已切换到 $target，助手下一轮起生效。'
       : 'Switched to $target; the agent uses it from its next turn.';
   String get agentContext => _zh ? '已用上下文' : 'Context used';
-  String get agentKind => _zh ? '代理类型' : 'Agent';
+  String get agentKind => _zh ? '助手类型' : 'Agent';
   String get effortOff => _zh ? '关闭' : 'off';
   String get effortMinimal => _zh ? '极低' : 'minimal';
   String get effortLow => _zh ? '低' : 'low';
@@ -385,23 +394,24 @@ class AppLocalizations implements UiLocalizations {
   String get effortAuto => _zh ? '自动' : 'auto';
   String agentCreated(String name) => _zh ? '已创建 $name' : 'Created $name';
   String agentPromptFailed(String error) => _zh
-      ? '代理已启动，但首条消息发送失败：$error'
+      ? '助手已启动，但首条消息发送失败：$error'
       : 'Agent started, but the first prompt failed: $error';
   String agentActionFailed(String error) =>
       _zh ? '操作失败：$error' : 'Failed: $error';
   String get agentTool => _zh ? '工具' : 'tool';
   String get agentThinking => _zh ? '思考' : 'Thinking';
-  String agentToolSteps(int count) => _zh ? '$count 步' : '$count steps';
+  String agentToolSteps(int count) =>
+      _zh ? '$count 步' : (count == 1 ? '1 step' : '$count steps');
   String agentTodoProgress(int done, int total) =>
       _zh ? '$done/$total 已完成' : '$done/$total done';
   String get agentScrollBottom => _zh ? '回到底部' : 'Jump to bottom';
   String get agentStop => _zh ? '停止' : 'Stop';
   String get agentWorking => _zh ? '正在工作…' : 'Working…';
-  String get agentBlocked => _zh ? '代理在等你的输入' : 'The agent needs your input';
+  String get agentBlocked => _zh ? '助手在等你的输入' : 'The agent needs your input';
   String get agentReadScreen => _zh ? '读取屏幕' : 'Read screen';
   String get keyEnter => _zh ? '回车' : 'Enter';
   String get keyEscape => _zh ? 'Esc' : 'Esc';
-  String get agentSubagentsRunning => _zh ? '正在运行的子代理' : 'Subagents running';
+  String get agentSubagentsRunning => _zh ? '正在运行的子助手' : 'Subagents running';
 
   String get agentCommands => _zh ? '命令' : 'Commands';
   String get agentCommandsEmpty => _zh ? '没有匹配的命令' : 'No matching commands';
@@ -419,11 +429,11 @@ class AppLocalizations implements UiLocalizations {
   String get agentQueueCancel => _zh ? '取消排队' : 'Cancel queued prompt';
   String get agentQueueSendNow => _zh ? '立即发送' : 'Send queued prompt now';
   String get agentSentWhileWorking => _zh ? '工作时发送' : 'Sent while working';
-  String get agentSubagent => _zh ? '子代理' : 'Subagent';
+  String get agentSubagent => _zh ? '子助手' : 'Subagent';
   String get agentSubagentLoading =>
-      _zh ? '正在读取子代理记录…' : 'Reading the subagent transcript…';
+      _zh ? '正在读取子助手记录…' : 'Reading the subagent transcript…';
   String agentSubagentFailed(String error) =>
-      _zh ? '读不到子代理记录：$error' : 'Cannot read the subagent transcript: $error';
+      _zh ? '读不到子助手记录：$error' : 'Cannot read the subagent transcript: $error';
   String get agentSubagentFinished => _zh ? '已完成' : 'Finished';
   String get agentSubagentRunning => _zh ? '运行中' : 'Running';
   String get agentImageUnavailable => _zh ? '图片无法加载' : 'Image unavailable';
@@ -579,6 +589,7 @@ class AppLocalizations implements UiLocalizations {
   String get terminalHideKeyboard => _zh ? '收起键盘' : 'Hide keyboard';
   String get terminalShowKeyboard => _zh ? '打开键盘' : 'Show keyboard';
   String get terminalArrowKeys => _zh ? '方向键与其他键' : 'Arrow keys and more';
+  String get terminalToolbar => _zh ? '终端工具栏' : 'Terminal toolbar';
   String get terminalCompose => _zh ? '编写' : 'Compose';
   String get terminalComposeHint => _zh
       ? '可多行；发送时每行回车一次。'
@@ -761,6 +772,9 @@ class AppLocalizations implements UiLocalizations {
   String get motionHint => _zh
       ? '系统开启「减少动态效果」时，切换与弹层会即时完成。'
       : 'With the system reduce-motion setting on, switches and sheets complete at once.';
+  String get settingsConnection => _zh ? '连接' : 'Connection';
+  String get settingsPreferences => _zh ? '偏好' : 'Preferences';
+  String get settingsApp => _zh ? '应用' : 'App';
   String get session => _zh ? '会话' : 'Session';
   String get signOut => _zh ? '退出登录' : 'Sign out of the tailnet';
   String get about => _zh ? '关于' : 'About';
@@ -830,12 +844,12 @@ class AppLocalizations implements UiLocalizations {
       ? '服务图标，${on ? '已开启' : '已关闭'}'
       : 'Service icons, ${on ? 'on' : 'off'}';
   String get notificationsSection => _zh ? '通知' : 'Notifications';
-  String get agentNotifications => _zh ? '代理通知' : 'Agent notifications';
+  String get agentNotifications => _zh ? '助手通知' : 'Agent notifications';
   String get agentNotificationsOn => _zh
-      ? '代理需要你或完成任务时提醒，仅应用在后台时发送。'
+      ? '助手需要你或完成任务时提醒，仅应用在后台时发送。'
       : 'Alerts when an agent needs you or finishes; only while the app is away.';
   String get agentNotificationsOff => _zh
-      ? '已关闭。开启后代理需要你时提醒。'
+      ? '已关闭。开启后助手需要你时提醒。'
       : 'Off. Turn on to be told when an agent needs you.';
   String get notificationsUnsupported => _zh
       ? '通知需要 Android 或 iOS 构建，这里只保留预览。'
@@ -847,7 +861,7 @@ class AppLocalizations implements UiLocalizations {
       ? '节点运行时，Taildeck 会常驻一条低优先级通知让 Android 保持进程存活，它无法关闭。'
       : 'While the node runs, Taildeck keeps a low-priority notification so Android leaves it alive; it cannot be turned off.';
   String a11yAgentNotifications(bool enabled, bool denied) => _zh
-      ? '代理通知，${denied ? '被系统阻止' : (enabled ? '已开启' : '已关闭')}'
+      ? '助手通知，${denied ? '被系统阻止' : (enabled ? '已开启' : '已关闭')}'
       : 'Agent notifications, ${denied ? 'blocked by the system' : (enabled ? 'on' : 'off')}';
   String get reload => _zh ? '重新加载' : 'Reload';
   String get openInBrowser => _zh ? '在浏览器中打开' : 'Open in browser';
@@ -881,9 +895,11 @@ class AppLocalizations implements UiLocalizations {
 
   String get tagline =>
       _zh ? '你的 tailnet，不占 VPN 通道。' : 'Your tailnet, without the VPN slot.';
+  String get signInToTailscale =>
+      _zh ? '登录 Tailscale' : 'Sign in to Tailscale';
   String get continueInBrowser => _zh ? '在浏览器中继续' : 'Continue in browser';
   String get signInToControlServer =>
-      _zh ? '登录你的控制服务器' : 'Sign in to your control server';
+      _zh ? '登录控制服务器' : 'Sign in to control server';
   String get useAuthKey => _zh ? '使用 Auth Key' : 'Use an auth key';
   String get pasteKey => _zh ? '粘贴 tskey-… 密钥' : 'Paste a tskey-… key';
   String get connect => _zh ? '连接' : 'Connect';

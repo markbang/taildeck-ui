@@ -367,9 +367,9 @@ class _TaildeckShellState extends State<TaildeckShell>
     _toPage(2);
   }
 
-  /// A tap on a device: its saved connection when there is one, else the
-  /// node page with its actions.
-  void _tapNode(NodeItem node) {
+  /// Runs the device's remembered action (SSH dial, password sheet, or ping);
+  /// falls back to the node detail page when nothing ready is saved.
+  void _runSavedConnection(NodeItem node) {
     final saved = BackendScope.of(context).connectionFor(node);
     switch (planTap(saved)) {
       case TapPlan.menu:
@@ -835,10 +835,10 @@ class _TaildeckShellState extends State<TaildeckShell>
             });
           }
           return NodesPage(
-            onOpenNode: _tapNode,
+            onOpenNode: _openMenu,
+            onQuickAction: _runSavedConnection,
             onNodeActions: _openMenu,
             connecting: _connecting,
-            onToggleTheme: widget.theme.toggle,
           );
         }
         final session = _terminals.forNode(node.name);

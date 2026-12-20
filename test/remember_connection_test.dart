@@ -18,6 +18,7 @@ class _Bridge extends FakeBridge {
   _Bridge() {
     statusReply = {
       ...FakeBridge.readyStatus,
+      'tailnet': 'demo.ts.net',
       'peers': [
         for (final (id, name, ip) in [
           ('nBangwu', 'bangwu', '100.64.0.2'),
@@ -76,7 +77,11 @@ Future<TaildeckBackend> _backend(_Bridge bridge, MemoryStorage storage) async {
   return backend;
 }
 
-Future<void> _pumpShell(WidgetTester tester, TaildeckBackend backend) async {
+Future<void> _pumpShell(
+  WidgetTester tester,
+  TaildeckBackend backend, {
+  Locale locale = const Locale('en'),
+}) async {
   tester.view.physicalSize = const Size(414, 896);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -88,7 +93,7 @@ Future<void> _pumpShell(WidgetTester tester, TaildeckBackend backend) async {
       theme: theme.light,
       darkTheme: theme.dark,
       themeMode: theme.mode,
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: const [AppLocalizations.delegate],
       supportedLocales: const [Locale('en'), Locale('zh')],
       builder: (context, child) => ViewScope(
@@ -109,6 +114,8 @@ Future<void> _pumpShell(WidgetTester tester, TaildeckBackend backend) async {
 }
 
 Finder _row(String name) => find.text(name).last;
+
+Finder _quickAction(String key) => find.byKey(ValueKey('saved-action-$key'));
 
 void main() {
   group('stored config', () {
@@ -196,41 +203,71 @@ void main() {
   });
 
   group('tap flow', () {
-    testWidgets('first connect saves, second tap dials without the sheet', (
-      tester,
-    ) async {
-      final bridge = _Bridge();
-      final storage = MemoryStorage()
-        ..config = const StoredConfig(
-          signedIn: true,
-          // A live terminal blinks its cursor forever; pumpAndSettle would wait.
-          terminalCursorBlink: false,
+    testWidgets(
+      'first connect saves; row tap opens detail while quick button dials straight in',
+      (tester) async {
+        final bridge = _Bridge();
+        final storage = MemoryStorage()
+          ..config = const StoredConfig(
+            signedIn: true,
+            // A live terminal blinks its cursor forever; pumpAndSettle would wait.
+            terminalCursorBlink: false,
+          );
+        final backend = await tester.runAsync(() => _backend(bridge, storage));
+        await _pumpShell(tester, backend!);
+
+        await tester.tap(_row('bangwu'));
+        await tester.pumpAndSettle();
+        expect(find.text('Scan ports'), findsOneWidget);
+        await tester.tap(find.text('Connect SSH'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Connect'));
+        await tester.pumpAndSettle();
+        expect(bridge.dials, hasLength(1));
+        expect(storage.config.connections['nBangwu']?.auth, SshAuth.tailscale);
+
+        // A fresh launch on the same config: row tap still opens detail,
+        // while the dedicated quick-action button dials straight in.
+        final relaunched = await tester.runAsync(
+          () => _backend(bridge, storage),
         );
-      final backend = await tester.runAsync(() => _backend(bridge, storage));
-      await _pumpShell(tester, backend!);
+        await tester.pumpWidget(const SizedBox());
+        await _pumpShell(tester, relaunched!);
+        expect(find.text('SSH · bangwu · Tailscale SSH'), findsOneWidget);
 
-      await tester.tap(_row('bangwu'));
-      await tester.pumpAndSettle();
-      expect(find.text('Scan common ports'), findsOneWidget);
-      await tester.tap(find.text('SSH').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Connect'));
-      await tester.pumpAndSettle();
-      expect(bridge.dials, hasLength(1));
-      expect(storage.config.connections['nBangwu']?.auth, SshAuth.tailscale);
+        final button = _quickAction('nBangwu');
+        expect(button, findsOneWidget);
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+        expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
+        expect(find.bySemanticsLabel('SSH bangwu'), findsOneWidget);
 
-      // A fresh launch on the same config: the tap goes straight in.
-      final relaunched = await tester.runAsync(() => _backend(bridge, storage));
-      await tester.pumpWidget(const SizedBox());
-      await _pumpShell(tester, relaunched!);
-      expect(find.text('SSH · bangwu · Tailscale SSH'), findsOneWidget);
-      await tester.tap(_row('bangwu'));
-      await tester.pumpAndSettle();
-      expect(bridge.dials, hasLength(2));
-      expect(find.text('Connect'), findsNothing);
-      backend.dispose();
-      relaunched.dispose();
-    });
+        // Tapping the device row opens detail instead of auto-dialing.
+        await tester.tap(_row('bangwu'));
+        await tester.pumpAndSettle();
+        expect(bridge.dials, hasLength(1));
+        expect(find.text('Scan ports'), findsOneWidget);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        // Tapping the traffic list row also opens detail, not auto-dial.
+        await tester.tap(find.text('This device · 100.64.0.1'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('bangwu').first);
+        await tester.pumpAndSettle();
+        expect(bridge.dials, hasLength(1));
+        expect(find.text('Scan ports'), findsOneWidget);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        // Tapping the dedicated SSH quick-action button dials straight in.
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(bridge.dials, hasLength(2));
+        expect(find.text('Connect'), findsNothing);
+        backend.dispose();
+        relaunched.dispose();
+      },
+    );
 
     testWidgets('editing to key auth is used next time', (tester) async {
       final bridge = _Bridge();
@@ -248,7 +285,12 @@ void main() {
       await tester.tap(find.text('Edit connection'));
       await tester.pumpAndSettle();
       expect(find.text('Tailscale SSH'), findsOneWidget);
-      await tester.tap(find.text('Tailscale SSH'));
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Tailscale SSH'),
+          matching: find.byType(DecorationListItem),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Key').last);
       await tester.pumpAndSettle();
@@ -261,7 +303,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await _pumpShell(tester, relaunched!);
       expect(find.text('SSH · bangwu · Key'), findsOneWidget);
-      await tester.tap(_row('bangwu'));
+      await tester.tap(_quickAction('nBangwu'));
       await tester.pumpAndSettle();
       expect(bridge.dials, hasLength(2));
       expect(find.text('Connect'), findsNothing);
@@ -288,7 +330,7 @@ void main() {
       final backend = await tester.runAsync(() => _backend(bridge, storage));
       await _pumpShell(tester, backend!);
 
-      await tester.tap(_row('bangwu'));
+      await tester.tap(_quickAction('nBangwu'));
       await tester.pumpAndSettle();
       expect(bridge.dials, hasLength(1));
       expect(find.text('Connect'), findsOneWidget);
@@ -319,7 +361,7 @@ void main() {
       final backend = await tester.runAsync(() => _backend(bridge, storage));
       await _pumpShell(tester, backend!);
 
-      await tester.tap(_row('bangwu'));
+      await tester.tap(_quickAction('nBangwu'));
       await tester.pumpAndSettle();
       expect(bridge.dials, isEmpty);
       final field = tester.widget<TextField>(find.byType(TextField).last);
@@ -330,6 +372,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(bridge.dials.single.password, 'secret');
       expect(storage.config.toJson().toString(), isNot(contains('secret')));
+      backend.dispose();
+    });
+
+    testWidgets('saved ping button exposes localized label and runs ping', (
+      tester,
+    ) async {
+      final bridge = _Bridge();
+      final storage = MemoryStorage()
+        ..config = const StoredConfig(
+          signedIn: true,
+          connections: {
+            'nBangwu': SavedConnection(action: ConnectionAction.ping),
+          },
+        );
+      final backend = await tester.runAsync(() => _backend(bridge, storage));
+      await _pumpShell(tester, backend!, locale: const Locale('zh'));
+
+      expect(find.text('设备'), findsWidgets);
+      expect(find.text('demo.ts.net'), findsOneWidget);
+      expect(find.byTooltip('主题'), findsNothing);
+      expect(find.bySemanticsLabel('测延迟 bangwu'), findsOneWidget);
+
+      // The row and quick-action button are sibling focus targets, not nested.
+      final quickButton = _quickAction('nBangwu');
+      expect(
+        find.descendant(of: quickButton, matching: find.byType(PressRegion)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: quickButton, matching: find.byType(PressRegion)),
+        findsNothing,
+      );
+
+      await tester.tap(quickButton);
+      await tester.pumpAndSettle();
+      expect(find.text('扫描端口'), findsOneWidget);
       backend.dispose();
     });
   });

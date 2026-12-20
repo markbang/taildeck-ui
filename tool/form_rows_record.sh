@@ -107,8 +107,13 @@ run_build() { # <tag> <apk>
     if launch "$theme" service Scheme; then
       shot "$tag-$theme-service"
       # A grouped text row's label is the field's own semantics label, not a
-      # text node, so the Name field is found as the first EditText.
-      if point=$(ui edit 0); then
+      # text node. When Port precedes Name (collapsed Scheme & path), Name is
+      # the second EditText; on older builds it is the first.
+      local name_index=0
+      if ui has 'Scheme & path' > /dev/null 2>&1; then
+        name_index=1
+      fi
+      if point=$(ui edit "$name_index"); then
         # shellcheck disable=SC2086
         adb shell input tap $point > /dev/null 2>&1 || true
         sleep 1.5
@@ -120,7 +125,10 @@ run_build() { # <tag> <apk>
       shot "$tag-$theme-service-focused-keyboard"
       hide_keyboard
       shot "$tag-$theme-service-focused"
-      if point=$(center Scheme); then
+      if ui has 'Scheme & path' > /dev/null 2>&1; then
+        tap 'Scheme & path'
+      fi
+      if point=$(center 'Scheme, '); then
         read -r x y <<< "$point"
         adb shell input motionevent DOWN "$x" "$y" > /dev/null 2>&1 || true
         sleep 0.4

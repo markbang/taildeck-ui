@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | ![节点详情](docs/screenshots/node.png) | ![服务](docs/screenshots/services.png) |
-| ![Agents](docs/screenshots/agents.png) | ![桌面端](docs/screenshots/nodes-desktop.png) |
+| ![AI 助手](docs/screenshots/agents.png) | ![桌面端](docs/screenshots/nodes-desktop.png) |
 | ![登录](docs/screenshots/login.png) | ![SSH 终端](docs/screenshots/terminal.png) |
 | ![最后在线与密钥到期](docs/screenshots/nodes-last-seen-zh.png) | ![添加服务](docs/screenshots/m3-add-service.png) |
 | ![端口扫描](docs/screenshots/m3-scan.png) | ![原生终端](docs/screenshots/m2-terminal.png) |
@@ -31,7 +31,7 @@ Windows/macOS/iOS 证书。
 里的 Go tsnet 节点：可以浏览器登录或使用 auth key，查看带直连/中继路径的对端并 ping，打开 SSH 会话
 （Tailscale SSH、密码、内置 ed25519 密钥或导入的密钥，支持主机密钥信任），并使用
 [libghostty-vt](https://github.com/ghostty-org/ghostty) 终端。服务保存在本地，可添加、编辑、删除、扫描，并经
-`127.0.0.1:18680` 网关用默认浏览器打开；Agents 通过与终端相同的 SSH 连接读取并操作节点上的 herdr。
+`127.0.0.1:18680` 网关用默认浏览器打开；AI 助手通过与终端相同的 SSH 连接读取并操作节点上的 herdr。
 
 **Windows、macOS 和 iOS** 已接好原生库（DLL、dylib、静态库），在打 tag 或手动触发时由 CI 构建未签名包
 （`.github/workflows/platform-release.yml`）。三者都还没运行过。iOS 的 Dart 加载器已经接好（`lib/src/native/bridge_impl.dart`
@@ -53,13 +53,14 @@ Pull request 在一个模拟器上跑冷启动、标签页、返回键、Ping �
 - **按系统区分的设备徽标** —— 手机 / 笔记本 / 显示器 / 服务器字形，按平台着色，离线时变暗
 - **本机卡片** —— 点按展开或收起在线节点的收发流量
 - **路径徽标** —— 节点和服务页用同一套文字标签区分直连、中继和在线状态
-- **节点详情** —— 常用操作下方可逐行复制 IP 和 DNS 名称。详情按两列排列，空间不足时自动换行
-- **服务** —— 按节点分组，分区标题里带该节点自己的路径状态；添加/编辑可选节点、协议、端口和路径，删除带确认，
-  并可经节点扫描 32 个常用端口
+- **设备行与节点详情** —— 点按设备行固定进入节点详情，已记住的快速连接（SSH 或 Ping）作为独立操作按钮呈现。
+  详情页可逐行复制 IP 和 DNS 名称，次要设备详情默认折叠
+- **服务** —— 按节点分组，分区标题里带该节点自己的路径状态；添加/编辑优先填节点和端口（协议与路径默认折叠），
+  删除带确认，并可经节点扫描 32 个常用端口
 - **服务图标** —— 每行显示站点自己的 favicon：经节点获取（从不经过第三方图标服务），依次看 `<link rel=icon>`、
   Web App Manifest 图标和 `/favicon.ico`，ICO 在 Go 里转成 PNG，SVG 交给 `flutter_svg` 绘制；图标缓存在本机，
   用 ETag 校验，7 天软过期，设置里有开关和「刷新图标」。没有图标时保留首字母
-- **Agents（herdr）** —— Android/Linux 上代理列表、状态和会话记录来自节点上的真实 herdr 服务，走与终端相同的
+- **AI 助手（herdr）** —— Android/Linux 上代理列表、状态和会话记录来自节点上的真实 herdr 服务，走与终端相同的
   SSH 连接。有活跃路径时显示本机、直连或中继地区和目标节点，区分正在连接 herdr 和正在读取列表。
   列表按工作区分组，显示任务、状态和 pane；
   连接卡片会说明 `HERDR_NOT_INSTALLED` / `HERDR_NOT_RUNNING`；聊天页显示会话记录、输入框、重启和 `/model` 切换。
@@ -69,9 +70,9 @@ Pull request 在一个模拟器上跑冷启动、标签页、返回键、Ping �
   `BarItemPresence.held` + `AnimatedVisibility.bottomNavigation`，另可在设置里切换到停靠式 `NavigationBar`；
   标签切换支持滑动 / 淡入（Fade）两种动画，淡入会取消滑动并原地交叉淡化，使用 prism_ui 的
   `fadeTabDuration` / `fadeTabCurve`
-- **登录** —— 浏览器登录及等待状态、auth key 输入、可选的控制服务器地址
+- **登录** —— 浏览器登录及等待状态，auth key 输入与可选控制服务器地址默认折叠
 - **SSH 表单** —— 用户 / 端口 / 认证方式选择器基于 prism_ui 的 `PopupAnchor` + `PopupMenu`（勾选样式），
-  以表单弹层呈现；选择结果带入终端标题栏
+  以表单弹层呈现且高级选项默认折叠；选择结果带入终端标题栏
 - **SSH 终端** —— 通栏等宽会话，输入行可用（Web 上 `ls`、`uname`、`tailscale`、`docker ps` 等为模拟输出），
   内置 DejaVu Sans Mono。Android 和 Linux 上画面由真实的 [libghostty-vt](https://github.com/ghostty-org/ghostty)
   快照经 `dart:ffi` 绘制，并接真实 SSH 会话；没有 tailnet 时 `/?ssh=demo` 会放一段固定的 ANSI 会话
@@ -103,7 +104,7 @@ lib/src/
   widgets/       PageBody、GroupCard、NodeBadge、PathBadge、StatusPill、Connector、ServiceTile、ActionPill
 ```
 
-预览参数：`/?tab=1`（服务）、`/?tab=2`（agents）、`/?tab=3`（设置）、`/?node=devbox`（节点详情）、
+预览参数：`/?tab=1`（服务）、`/?tab=2`（AI 助手）、`/?tab=3`（设置）、`/?node=devbox`（节点详情）、
 `/?theme=light`、`/?nav=docked`（停靠式底栏替代浮动底栏）、`/?anim=fade`、
 `/?login=1`（登录）、`/?login=waiting`（等待设备批准）、`/?preview=1`（无节点也能看已登录界面）、
 `/?ssh=devbox`（终端）、`/?lang=zh`、
@@ -137,7 +138,7 @@ source tool/env.sh
 
 ## herdr 代理
 
-Agents 标签页连接节点上的 [herdr](https://github.com/markbang/herdr)：用节点的 SSH 凭据（Tailscale SSH、设置里的
+AI 助手标签页连接节点上的 [herdr](https://github.com/markbang/herdr)：用节点的 SSH 凭据（Tailscale SSH、设置里的
 密钥或密码）登录，接入 herdr socket，并在 herdr 报告变化时重新读取 `agent.list`。连接目标保存在 `config.json`，
 密码不会写入。
 

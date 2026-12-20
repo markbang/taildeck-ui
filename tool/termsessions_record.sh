@@ -231,10 +231,10 @@ sign_in() {
 
 open_session() { # <node label>
   local node=$1 point
-  point=$(find_or_scroll "$node") || { note "$node: not in the node list"; return 1; }
+  point=$(find_or_scroll "$node, ") || { note "$node: not in the node list"; return 1; }
   tap_xy "$point"
   sleep 1.5
-  point=$(find_or_scroll "SSH") || { note "$node: no SSH action"; return 1; }
+  point=$(find_or_scroll "Connect SSH") || { note "$node: no Connect SSH action"; return 1; }
   tap_xy "$point"
   sleep 1.5
   point=$(find_or_scroll "Connect") || { note "$node: no Connect button"; return 1; }
@@ -377,7 +377,7 @@ appearance_step() {
   sleep 1.2
   to_tabs || true
   sleep 1
-  point=$(find_or_scroll "$peer") || return 0
+  point=$(find_or_scroll "$peer, ") || return 0
   tap_xy "$point"
   sleep 1.5
   point=$(find_or_scroll "Resume") || return 0

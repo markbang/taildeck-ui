@@ -58,10 +58,11 @@ prism_ui's surfaces and stroke-icon engine:
 - **Per-OS device badges** — phone / laptop / monitor / server glyphs, tinted per platform, dimmed when offline
 - **Self card** — tap to show or hide bytes received and sent for each online peer
 - **Path badge** — the same Direct, Relay and Online labels on nodes and services
-- **Node detail** — tap an IP address or DNS name below the actions to copy just that value.
-  The details use two columns and stack when space is tight
-- **Services** — grouped by node with the node's own path state in the section header; add and edit with node,
-  scheme, port and path, delete with a confirmation, and a 32-port scan through the node
+- **Node rows & detail** — tapping a device row always opens its detail page, while remembered quick connect
+  (SSH or Ping) sits on its own action button. On the detail page, tap an IP address or DNS name to copy it;
+  secondary device details start collapsed by default
+- **Services** — grouped by node with the node's own path state in the section header; add and edit with node and
+  port (scheme and path stay collapsed by default), delete with a confirmation, and a 32-port scan through the node
 - **Service icons** — each row shows the site's own favicon: fetched through the node (never a third-party favicon
   service), following `<link rel=icon>`, web-manifest icons and `/favicon.ico`, with ICO turned into PNG in Go and
   SVG drawn by `flutter_svg`; cached on the device, revalidated by ETag, 7-day soft expiry, a Settings toggle and
@@ -77,9 +78,11 @@ prism_ui's surfaces and stroke-icon engine:
   `NavigationDock` in `BarItemPresence.held` + `AnimatedVisibility.bottomNavigation`, and a docked `NavigationBar`
   variant you can switch to in Settings, and a Slide / Fade tab animation (fade cancels the slide and
   cross-fades in place, using prism_ui's `fadeTabDuration` / `fadeTabCurve`)
-- **Login** — browser sign-in with a waiting state, auth key entry, optional control server field
+- **Login** — browser sign-in with a waiting state, with auth key entry and optional control server collapsed by
+  default
 - **SSH sheet** — user / port / authentication pickers built on prism_ui's `PopupAnchor` + `PopupMenu`
-  (checked items), presented as a form sheet; the choice flows into the terminal header
+  (checked items), presented as a form sheet with advanced options collapsed by default; the choice flows into the
+  terminal header
 - **SSH terminal** — full-bleed mono session with a working input line (`ls`, `uname`, `tailscale`, `docker ps` … are
   simulated on Web), bundled DejaVu Sans Mono. On Android and Linux the grid is painted from real
   [libghostty-vt](https://github.com/ghostty-org/ghostty) snapshots over `dart:ffi` and fed by a real SSH session;

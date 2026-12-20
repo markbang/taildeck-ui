@@ -8,6 +8,7 @@ import '../backend.dart';
 import '../connection_memory.dart';
 import '../data.dart';
 import '../l10n.dart';
+import '../motion.dart';
 import '../native/bridge.dart';
 import '../native/ssh.dart';
 import '../native/storage.dart';
@@ -15,6 +16,7 @@ import '../services.dart';
 import '../ssh_identities.dart';
 import '../widgets/controls.dart';
 import '../widgets/entry_row.dart';
+import '../widgets/foundation.dart';
 import '../widgets/select_row.dart';
 import '../widgets/bottom_sheet.dart';
 
@@ -78,10 +80,11 @@ class _SshSheet extends StatefulWidget {
 }
 
 class _SshSheetState extends State<_SshSheet> {
+  late final _initialPort =
+      widget.saved?.port ?? widget.backend.sshPortFor(widget.loginKey);
   late final _user = TextEditingController(text: _initialUser());
-  late final _port = TextEditingController(
-    text: '${widget.saved?.port ?? widget.backend.sshPortFor(widget.loginKey)}',
-  );
+  late final _port = TextEditingController(text: '$_initialPort');
+  late bool _showAdvanced = _initialPort != 22;
   String _userError = '';
   String _portError = '';
   late SshAuth _auth = widget.saved?.auth ?? SshAuth.tailscale;
@@ -180,8 +183,19 @@ class _SshSheetState extends State<_SshSheet> {
   @override
   void dispose() {
     _user.dispose();
+    _port.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  String _portSummaryValue() {
+    final text = _port.text.trim();
+    return text.isEmpty ? '22' : text;
+  }
+
+  void _toggleAdvanced() {
+    if (_busy || _portError.isNotEmpty) return;
+    setState(() => _showAdvanced = !_showAdvanced);
   }
 
   Future<void> _connect() async {
@@ -255,10 +269,14 @@ class _SshSheetState extends State<_SshSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_busy, child: _buildForm(context));
+
+  Widget _buildForm(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = context.colorScheme;
     final backend = widget.backend;
+    final showAdvanced = _showAdvanced || _portError.isNotEmpty;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -312,15 +330,7 @@ class _SshSheetState extends State<_SshSheet> {
                 autofillHints: const [AutofillHints.username],
                 suggestions: _userSuggestions,
               ),
-              EntryRow(
-                label: l10n.sshPort,
-                controller: _port,
-                hintText: '22',
-                numeric: true,
-                errorText: _portError.isEmpty ? null : _portError,
-                enabled: !_busy,
-              ),
-              SelectRow<SshAuth>(
+              _SshSelectRow<SshAuth>(
                 label: l10n.sshAuth,
                 value: _auth,
                 options: [
@@ -353,6 +363,65 @@ class _SshSheetState extends State<_SshSheet> {
                   onChanged: (value) => setState(() => _identityId = value),
                 ),
             ]),
+            const SizedBox(height: 12),
+            AnimatedContentSize(
+              child: generateGroup([
+                Semantics(
+                  container: true,
+                  button: true,
+                  expanded: showAdvanced,
+                  enabled: !_busy && _portError.isEmpty,
+                  label:
+                      '${l10n.sshAdvanced}, ${l10n.sshPortSummary(_portSummaryValue())}',
+                  onTap: _busy || _portError.isNotEmpty
+                      ? null
+                      : _toggleAdvanced,
+                  excludeSemantics: true,
+                  child: Opacity(
+                    opacity: _busy ? 0.55 : 1,
+                    child: DecorationListItem(
+                      key: const ValueKey('ssh-advanced-toggle'),
+                      title: Text(l10n.sshAdvanced),
+                      onPressed: _busy || _portError.isNotEmpty
+                          ? null
+                          : _toggleAdvanced,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          RowValue(
+                            l10n.sshPortSummary(_portSummaryValue()),
+                            maxWidth: 160,
+                          ),
+                          const SizedBox(width: 6),
+                          AnimatedRotation(
+                            turns: showAdvanced ? 0.5 : 0,
+                            duration: motionDuration(context, chevron),
+                            curve: context.disableAnimations
+                                ? Curves.linear
+                                : chevron.curve,
+                            child: GlyphIcon(
+                              Glyphs.chevronDown,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (showAdvanced)
+                  EntryRow(
+                    label: l10n.sshPort,
+                    controller: _port,
+                    hintText: '22',
+                    numeric: true,
+                    errorText: _portError.isEmpty ? null : _portError,
+                    enabled: !_busy,
+                    onChanged: (_) => setState(() {}),
+                  ),
+              ]),
+            ),
             if (_auth == SshAuth.key) ...[
               const SizedBox(height: 12),
               Card(
@@ -395,21 +464,14 @@ class _SshSheetState extends State<_SshSheet> {
             ],
             if (!backend.available) ...[
               const SizedBox(height: 12),
-              Text(
-                l10n.sshNoBackend,
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
+              InlineNotice(
+                text: l10n.sshNoBackend,
+                tint: scheme.onSurfaceVariant,
               ),
             ],
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(
-                _error,
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: scheme.error),
-              ),
+              Semantics(liveRegion: true, child: InlineNotice(text: _error)),
             ],
             const SizedBox(height: 16),
             LoadingButton(
@@ -422,6 +484,92 @@ class _SshSheetState extends State<_SshSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Stacks the selected value under the label on very narrow sheets (320px at
+/// 1.3x text scale) so values like "Tailscale SSH" never truncate.
+class _SshSelectRow<T> extends StatefulWidget {
+  const _SshSelectRow({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final String label;
+  final T value;
+  final List<(T, String)> options;
+  final ValueChanged<T> onChanged;
+  final bool enabled;
+
+  @override
+  State<_SshSelectRow<T>> createState() => _SshSelectRowState<T>();
+}
+
+class _SshSelectRowState<T> extends State<_SshSelectRow<T>> {
+  PopupOpen? _openMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stack =
+            constraints.maxWidth < 300 ||
+            (constraints.maxWidth < 350 &&
+                MediaQuery.textScalerOf(context).scale(14) > 16);
+        if (!stack) {
+          return SelectRow<T>(
+            label: widget.label,
+            value: widget.value,
+            options: widget.options,
+            enabled: widget.enabled,
+            onChanged: widget.onChanged,
+          );
+        }
+        final l10n = AppLocalizations.of(context);
+        final shown =
+            widget.options
+                .where((option) => option.$1 == widget.value)
+                .firstOrNull
+                ?.$2 ??
+            '—';
+        final row = DecorationListItem(
+          title: Text(widget.label),
+          subtitle: Text(shown, maxLines: 1, overflow: TextOverflow.ellipsis),
+          onPressed: widget.enabled ? () => _openMenu?.call() : null,
+          trailing: PopupAnchor(
+            targetBuilder: (open) {
+              _openMenu = open;
+              return const ExcludeFocus(
+                child: IgnorePointer(child: GlyphIcon(Glyphs.picker)),
+              );
+            },
+            popupBuilder: (_) => PopupMenu(
+              items: [
+                for (final (option, text) in widget.options)
+                  PopupMenuItem(
+                    label: text,
+                    checked: option == widget.value,
+                    onPressed: () => widget.onChanged(option),
+                  ),
+              ],
+            ),
+          ),
+        );
+        if (!widget.enabled) return Opacity(opacity: 0.55, child: row);
+        return Semantics(
+          container: true,
+          button: true,
+          label: '${widget.label}, $shown',
+          hint: l10n.select,
+          onTap: () => _openMenu?.call(),
+          excludeSemantics: true,
+          child: row,
+        );
+      },
     );
   }
 }

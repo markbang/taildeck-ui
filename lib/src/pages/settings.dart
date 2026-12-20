@@ -12,7 +12,6 @@ import '../data.dart';
 import '../favicons.dart';
 import '../glyphs.dart';
 import '../l10n.dart';
-import '../log_summary.dart';
 import '../native/bridge.dart';
 import '../services.dart';
 import '../shell.dart';
@@ -54,22 +53,14 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   List<SshIdentity> _keys = const [];
   bool _keysLoaded = false;
-  bool _active = true;
-  LogSummary? _logSummary;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _active = TickerMode.valuesOf(context).enabled;
-    // The tab keeps its page alive; it opens on the list again.
-    if (!_active) _logSummary = null;
-    _logSummary ??= _readLogs();
     if (_keysLoaded) return;
     _keysLoaded = true;
     unawaited(_loadKeys());
   }
-
-  LogSummary _readLogs() => summarizeLogs(BackendScope.of(context).logsText());
 
   Future<void> _loadKeys() async {
     final backend = BackendScope.of(context);
@@ -84,8 +75,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    // A section may have changed what the list summarises.
-    if (_active && _logSummary == null) _logSummary = _readLogs();
     return ListLeadingStyle(toneOf: _settingsTone, child: _list(context));
   }
 
@@ -98,47 +87,47 @@ class _SettingsPageState extends State<SettingsPage> {
       title: l10n.tabSettings,
       animateSize: true,
       children: [
+        SectionLabel(l10n.settingsConnection),
         generateGroup([
           _PageRow(
             glyph: Glyphs2.nodes,
             title: l10n.tailnetAndDevice,
-            subtitle: backend.tailnet.isEmpty
-                ? l10n.notSignedIn
-                : backend.tailnet,
+            value: backend.tailnet.isEmpty ? l10n.notSignedIn : backend.tailnet,
             page: const _TailnetSection(),
           ),
           _PageRow(
             glyph: Glyphs2.key,
             title: l10n.sshIdentities,
-            subtitle: live ? l10n.keyCount(_keys.length) : l10n.unavailable,
+            value: live ? l10n.keyCount(_keys.length) : null,
             page: _SshIdentitiesSection(keys: _keys, reload: _loadKeys),
           ),
           _PageRow(
             glyph: Glyphs2.grid,
             title: l10n.tabServices,
-            subtitle: backend.openInApp ? l10n.inApp : l10n.inBrowser,
+            value: backend.openInApp ? l10n.inApp : l10n.inBrowser,
             page: const _ServicesSection(),
+          ),
+        ]),
+        const SizedBox(height: 20),
+        SectionLabel(l10n.settingsPreferences),
+        generateGroup([
+          _PageRow(
+            glyph: Glyphs2.terminal,
+            title: l10n.terminalSection,
+            page: const _TerminalSection(),
           ),
           _PageRow(
             glyph: Glyphs2.bell,
             title: l10n.notificationsSection,
-            subtitle: !backend.notifications.supported
-                ? l10n.unavailable
-                : backend.agentNotifications
-                ? l10n.on
-                : l10n.off,
+            value: backend.notifications.supported
+                ? (backend.agentNotifications ? l10n.on : l10n.off)
+                : null,
             page: const _NotificationsSection(),
-          ),
-          _PageRow(
-            glyph: Glyphs2.terminal,
-            title: l10n.terminalSection,
-            subtitle: l10n.terminalFontSizeValue(backend.terminalFontSize),
-            page: const _TerminalSection(),
           ),
           _PageRow(
             glyph: Glyphs2.sun,
             title: l10n.theme,
-            subtitle: _themeLabel(l10n, theme.mode),
+            value: _themeLabel(l10n, theme.mode),
             page: ThemePage(
               theme: widget.theme,
               floatingNavigation: widget.floatingNavigation,
@@ -166,33 +155,26 @@ class _SettingsPageState extends State<SettingsPage> {
               _ => null,
             }),
           ),
+        ]),
+        const SizedBox(height: 20),
+        SectionLabel(l10n.settingsApp),
+        generateGroup([
           _PageRow(
             glyph: Glyphs2.doc,
             title: l10n.logs,
-            subtitle: _logsSubtitle(l10n, live),
             page: const LogsPage(),
-            onClosed: () => setState(() => _logSummary = null),
           ),
           _PageRow(
             glyph: Glyphs2.agents,
             title: l10n.about,
-            subtitle: l10n.version(AppInfo.version),
+            value: AppInfo.version,
             page: const _AboutSection(),
           ),
         ]),
         const SizedBox(height: 20),
-        SectionLabel(l10n.session),
         generateGroup([_SignOutRow(onTap: () => unawaited(_signOut(context)))]),
       ],
     );
-  }
-
-  String _logsSubtitle(AppLocalizations l10n, bool live) {
-    final summary = _logSummary;
-    if (summary != null && summary.lines > 0) {
-      return l10n.logsSummary(summary.lines, summary.lastTime);
-    }
-    return live ? l10n.logsNoEntries : l10n.unavailable;
   }
 
   Future<void> _signOut(BuildContext context) async {
@@ -232,43 +214,71 @@ String _themeLabel(AppLocalizations l10n, ThemeMode mode) => switch (mode) {
 };
 
 GlyphTone _settingsTone(Glyph glyph) => switch (glyph) {
-  Glyphs2.nodes || Glyphs2.grid => GlyphTone.connection,
-  Glyphs2.key || Glyphs2.bell || Glyphs2.agents => GlyphTone.data,
-  Glyphs2.sun || Glyphs2.globe => GlyphTone.settings,
+  Glyphs2.nodes || Glyphs2.key || Glyphs2.grid => GlyphTone.connection,
+  Glyphs2.terminal ||
+  Glyphs2.bell ||
+  Glyphs2.sun ||
+  Glyphs2.globe => GlyphTone.settings,
   _ => GlyphTone.system,
 };
 
-/// One row of the grouped list: a glyph, the section and what it holds now.
+/// One row of the grouped list: a glyph, the section and its current value.
 class _EntryRow extends StatelessWidget {
   const _EntryRow({
     required this.glyph,
     required this.title,
-    required this.subtitle,
+    this.value,
     required this.onTap,
   });
 
   final Glyph glyph;
   final String title;
-  final String subtitle;
+  final String? value;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Semantics(
-      container: true,
-      button: true,
-      label: '$title, $subtitle',
-      hint: l10n.opensSection,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: DecorationListItem(
-        leading: GlyphIcon(glyph),
-        title: Text(title),
-        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: const GlyphIcon(Glyphs.chevronForward),
-        onPressed: onTap,
-      ),
+    final shown = value;
+    final hasValue = shown != null && shown.isNotEmpty;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackValue =
+            hasValue &&
+            (constraints.maxWidth < 300 ||
+                (constraints.maxWidth < 360 &&
+                    MediaQuery.textScalerOf(context).scale(14) > 16));
+        return Semantics(
+          container: true,
+          button: true,
+          label: hasValue ? '$title, $shown' : title,
+          hint: l10n.opensSection,
+          onTap: onTap,
+          excludeSemantics: true,
+          child: DecorationListItem(
+            leading: GlyphIcon(glyph),
+            title: Text(
+              title,
+              maxLines: stackValue ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: stackValue
+                ? Text(shown, maxLines: 1, overflow: TextOverflow.ellipsis)
+                : null,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hasValue && !stackValue) ...[
+                  Flexible(child: RowValue(shown, maxWidth: 120)),
+                  const SizedBox(width: 4),
+                ],
+                const GlyphIcon(Glyphs.chevronForward),
+              ],
+            ),
+            onPressed: onTap,
+          ),
+        );
+      },
     );
   }
 }
@@ -280,31 +290,22 @@ class _PageRow extends StatelessWidget {
   const _PageRow({
     required this.glyph,
     required this.title,
-    required this.subtitle,
+    this.value,
     required this.page,
-    this.onClosed,
   });
 
   final Glyph glyph;
   final String title;
-  final String subtitle;
+  final String? value;
   final Widget page;
-
-  /// Called once the page is closed, so the row's summary can be read again.
-  final VoidCallback? onClosed;
 
   @override
   Widget build(BuildContext context) {
     final position = ItemPositionProvider.of(context)?.position;
     Widget row(VoidCallback onTap) =>
-        _EntryRow(glyph: glyph, title: title, subtitle: subtitle, onTap: onTap);
-    final onClosed = this.onClosed;
+        _EntryRow(glyph: glyph, title: title, value: value, onTap: onTap);
     if (!context.isMobileView) {
-      return row(
-        () => unawaited(
-          BaseNavigator.push<void>(context, page).then((_) => onClosed?.call()),
-        ),
-      );
+      return row(() => unawaited(BaseNavigator.push<void>(context, page)));
     }
     // The widened row is no longer under the group's position provider.
     return OpenContainer<void>(
@@ -316,7 +317,6 @@ class _PageRow extends StatelessWidget {
       closedBuilder: (context, open) => position == null
           ? row(open)
           : ItemPositionProvider(position: position, child: row(open)),
-      onClosed: (_) => onClosed?.call(),
       openBuilder: (context, close) => page,
     );
   }
@@ -346,11 +346,14 @@ class _SectionPage extends StatelessWidget {
         onBack: () => Navigator.maybePop(context),
         children: [
           if (notice.isNotEmpty) ...[
-            InlineNotice(text: notice, tint: scheme.primary),
+            Semantics(
+              liveRegion: true,
+              child: InlineNotice(text: notice, tint: scheme.primary),
+            ),
             const SizedBox(height: 14),
           ],
           if (error.isNotEmpty) ...[
-            InlineNotice(text: error),
+            Semantics(liveRegion: true, child: InlineNotice(text: error)),
             const SizedBox(height: 14),
           ],
           ...children,
@@ -519,11 +522,7 @@ class _SshIdentitiesSectionState extends State<_SshIdentitiesSection> {
             DecorationListItem(
               leading: const GlyphIcon(Glyphs2.plus),
               title: Text(l10n.importKey),
-              subtitle: Text(
-                l10n.privateKeyHint,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              trailing: const GlyphIcon(Glyphs.chevronForward),
               onPressed: () => unawaited(_import()),
             ),
             DecorationListItem(
@@ -898,11 +897,6 @@ class _AboutSection extends StatelessWidget {
               ),
             ),
           ),
-          DecorationListItem(
-            leading: const GlyphIcon(Glyphs2.agents),
-            title: const Text('prism_ui'),
-            trailing: const Text('0.1.3'),
-          ),
         ]),
       ],
     );
@@ -948,13 +942,20 @@ class _SignOutRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = context.colorScheme;
-    return DecorationListItem(
-      title: Text(
-        l10n.signOut,
-        style: context.listTitleStyle.copyWith(color: scheme.error),
+    return Semantics(
+      container: true,
+      button: true,
+      label: l10n.signOut,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: DecorationListItem(
+        title: Text(
+          l10n.signOut,
+          style: context.listTitleStyle.copyWith(color: scheme.error),
+        ),
+        trailing: GlyphIcon(Glyphs.chevronForward, color: scheme.error),
+        onPressed: onTap,
       ),
-      trailing: GlyphIcon(Glyphs.chevronForward, color: scheme.error),
-      onPressed: onTap,
     );
   }
 }
@@ -980,9 +981,33 @@ class _InfoRow extends StatelessWidget {
               .of(context)
               .copyWith(fontFamily: 'DejaVuSansMono', fontSize: 11)
         : AppTextStyle.body.of(context);
-    return DecorationListItem(
-      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: RowValue(value, style: style, tint: tint),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackValue =
+            constraints.maxWidth < 300 ||
+            (constraints.maxWidth < 360 &&
+                MediaQuery.textScalerOf(context).scale(14) > 16);
+        return DecorationListItem(
+          title: Text(
+            label,
+            maxLines: stackValue ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: stackValue
+              ? Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: style.copyWith(
+                    color: tint ?? context.colorScheme.onSurfaceVariant,
+                  ),
+                )
+              : null,
+          trailing: stackValue
+              ? null
+              : RowValue(value, style: style, tint: tint),
+        );
+      },
     );
   }
 }
@@ -1053,22 +1078,31 @@ class _FontStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     return Semantics(
+      container: true,
       button: true,
       label: label,
+      onTap: onTap,
+      excludeSemantics: true,
       child: TapFeedback(
         onTap: onTap,
         shape: AppShape.all(8),
-        child: Container(
-          width: 34,
-          height: 30,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: scheme.surfaceContainerHighest,
-            shape: AppShape.all(8),
-          ),
-          child: Text(
-            glyph,
-            style: context.listTitleStyle.copyWith(fontSize: 13),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: 36,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: scheme.surfaceContainerHighest,
+                shape: AppShape.all(8),
+              ),
+              child: Text(
+                glyph,
+                style: context.listTitleStyle.copyWith(fontSize: 13),
+              ),
+            ),
           ),
         ),
       ),

@@ -395,7 +395,7 @@ flutter_scene() {
   # The ping result block grows in under the buttons.
   record_tap flutter-size 6 "Ping" tap "ms"
   # The scan block joins the list and resizes with the found port.
-  record_tap flutter-scan 14 "Scan common ports" tap "3000" scroll
+  record_tap flutter-scan 14 "Scan ports" tap "3000" scroll
   dump flutter-scan
   adb shell input keyevent 4 > /dev/null 2>&1 || true
   sleep 1.5
