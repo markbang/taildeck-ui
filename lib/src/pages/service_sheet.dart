@@ -6,6 +6,7 @@ import '../backend.dart';
 import '../data.dart';
 import '../demo/demo.dart';
 import '../l10n.dart';
+import '../motion.dart';
 import '../services.dart';
 import '../widgets/controls.dart';
 import '../widgets/entry_row.dart';
@@ -72,6 +73,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
   late final TextEditingController _name;
   late final TextEditingController _port;
   late final TextEditingController _path;
+  bool _showSchemePath = false;
   bool _busy = false;
   String _error = '';
 
@@ -116,6 +118,17 @@ class _ServiceSheetState extends State<_ServiceSheet> {
     if (uri == null) return '/';
     final path = uri.path.isEmpty ? '/' : uri.path;
     return uri.hasQuery ? '$path?${uri.query}' : path;
+  }
+
+  String _schemePathSummary() {
+    final raw = _path.text.trim();
+    final path = raw.isEmpty ? '/' : (raw.startsWith('/') ? raw : '/$raw');
+    return '$_scheme · $path';
+  }
+
+  void _toggleSchemePath() {
+    if (_busy) return;
+    setState(() => _showSchemePath = !_showSchemePath);
   }
 
   @override
@@ -187,24 +200,9 @@ class _ServiceSheetState extends State<_ServiceSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        editing ? l10n.editService : l10n.addService,
-                        style: AppTextStyle.title2.of(
-                          context,
-                          emphasized: true,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _node,
-                        style: AppTextStyle.footnote
-                            .of(context)
-                            .copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
+                  child: Text(
+                    editing ? l10n.editService : l10n.addService,
+                    style: AppTextStyle.title2.of(context, emphasized: true),
                   ),
                 ),
                 IconButton(
@@ -226,37 +224,82 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                 onChanged: (value) => setState(() => _node = value),
               ),
               EntryRow(
-                label: l10n.serviceName,
-                controller: _name,
-                hintText: l10n.serviceNameHint,
-                enabled: !_busy,
-              ),
-              SelectRow<String>(
-                label: l10n.serviceScheme,
-                value: _scheme,
-                options: const [('http', 'http'), ('https', 'https')],
-                enabled: !_busy,
-                onChanged: (value) => setState(() => _scheme = value),
-              ),
-              EntryRow(
                 label: l10n.servicePort,
                 controller: _port,
-                hintText: '3000',
+                hintText: l10n.servicePortHint,
                 enabled: !_busy,
                 numeric: true,
                 errorText: portError ? l10n.portInvalid : null,
                 onChanged: (_) => setState(() {}),
               ),
               EntryRow(
-                label: l10n.servicePath,
-                controller: _path,
-                hintText: l10n.servicePathHint,
+                label: l10n.serviceName,
+                controller: _name,
+                hintText: l10n.serviceNameHint,
                 enabled: !_busy,
               ),
             ]),
+            const SizedBox(height: 12),
+            AnimatedContentSize(
+              child: generateGroup([
+                Semantics(
+                  container: true,
+                  button: true,
+                  expanded: _showSchemePath,
+                  enabled: !_busy,
+                  label:
+                      '${l10n.serviceSchemeAndPath}, ${_schemePathSummary()}',
+                  onTap: _busy ? null : _toggleSchemePath,
+                  excludeSemantics: true,
+                  child: Opacity(
+                    opacity: _busy ? 0.55 : 1,
+                    child: DecorationListItem(
+                      key: const ValueKey('service-scheme-path-toggle'),
+                      title: Text(l10n.serviceSchemeAndPath),
+                      onPressed: _busy ? null : _toggleSchemePath,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          RowValue(_schemePathSummary(), maxWidth: 160),
+                          const SizedBox(width: 6),
+                          AnimatedRotation(
+                            turns: _showSchemePath ? 0.5 : 0,
+                            duration: motionDuration(context, chevron),
+                            curve: context.disableAnimations
+                                ? Curves.linear
+                                : chevron.curve,
+                            child: GlyphIcon(
+                              Glyphs.chevronDown,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (_showSchemePath) ...[
+                  SelectRow<String>(
+                    label: l10n.serviceScheme,
+                    value: _scheme,
+                    options: const [('http', 'http'), ('https', 'https')],
+                    enabled: !_busy,
+                    onChanged: (value) => setState(() => _scheme = value),
+                  ),
+                  EntryRow(
+                    label: l10n.servicePath,
+                    controller: _path,
+                    hintText: l10n.servicePathHint,
+                    enabled: !_busy,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ]),
+            ),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 12),
-              InlineNotice(text: _error),
+              Semantics(liveRegion: true, child: InlineNotice(text: _error)),
             ],
             const SizedBox(height: 16),
             LoadingButton(

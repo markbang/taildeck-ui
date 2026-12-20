@@ -28,6 +28,7 @@ import '../terminal_keys.dart';
 import '../terminal_send.dart';
 import '../terminal_snippets.dart';
 import '../terminal_store.dart';
+import '../widgets/controls.dart';
 import '../widgets/snackbar.dart';
 import 'term_toolbar.dart';
 import 'terminal_compose_sheet.dart';
@@ -116,6 +117,7 @@ class _TerminalPageState extends State<TerminalPage>
   double _insetValue = 0;
   double _insetTarget = 0;
   bool _arrowsOpen = false;
+  bool? _toolbarOverride;
 
   /// The demo session's transcript; a release build starts empty and only
   /// ever shows what a real remote wrote.
@@ -247,11 +249,16 @@ class _TerminalPageState extends State<TerminalPage>
 
   static Uint8List _ansi(String text) => Uint8List.fromList(utf8.encode(text));
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) => _input.onKey(
-    event,
-    typing: _imeFocus.hasFocus,
-    held: ghosttyModsOf(HardwareKeyboard.instance),
-  );
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (_closedReason != null || widget.terminal.closed) {
+      return KeyEventResult.ignored;
+    }
+    return _input.onKey(
+      event,
+      typing: _imeFocus.hasFocus,
+      held: ghosttyModsOf(HardwareKeyboard.instance),
+    );
+  }
 
   /// The toolbar's keyboard button: the only way in, apart from system back
   /// which Android keeps for closing it.
@@ -568,137 +575,136 @@ class _TerminalPageState extends State<TerminalPage>
         ? 0.0
         : MediaQuery.viewPaddingOf(context).bottom;
     final showToolbar = _showToolbar(context);
+    final isTouch =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
     final toolbarSpace = showToolbar ? 62 + bottomInset : 0.0;
     final title = '${widget.user}: ${widget.node.name}';
     return Surface(
       color: palette.background,
       child: DefaultTextStyle(
         style: mono,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [palette.background, palette.backgroundAlt],
-            ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Focus(
-              focusNode: _keyFocus,
-              autofocus: true,
-              onKeyEvent: _onKey,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: _insetValue),
-                child: Column(
-                  children: [
-                    _Grabber(palette: palette),
-                    _TitleBar(
-                      title: title,
-                      palette: palette,
-                      mono: mono,
-                      status: status,
-                      statusColor: statusColor,
-                      onClose: widget.onClose,
-                      reconnect: closed ? widget.onReconnect : null,
-                      agents: widget.onAgents,
-                    ),
-                    if (widget.sessions.length > 1)
-                      TerminalSessionStrip(
-                        sessions: widget.sessions,
-                        current: widget.terminal,
-                        palette: palette,
-                        onSwitch: widget.onSwitch,
-                      ),
-                    LiveRegion(message: status),
-                    Expanded(
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: Padding(
-                              padding: EdgeInsets.only(bottom: toolbarSpace),
-                              child: Semantics(
-                                container: true,
-                                readOnly: true,
-                                label: l10n.terminalOutput,
-                                hint: l10n.terminalReadOnly,
-                                child: session == null
-                                    ? _simulated(wide, mono, palette)
-                                    : _emulator(
-                                        session,
-                                        fontSize,
-                                        palette,
-                                        family,
-                                      ),
-                              ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: _insetValue),
+            child: Column(
+              children: [
+                _Grabber(palette: palette),
+                _TitleBar(
+                  title: title,
+                  palette: palette,
+                  mono: mono,
+                  status: status,
+                  statusColor: statusColor,
+                  showStatusText: widget.demo || closed || !_connected,
+                  onClose: widget.onClose,
+                  reconnect: closed ? widget.onReconnect : null,
+                  agents: widget.onAgents,
+                  toolbarOpen: showToolbar,
+                  onToggleToolbar: isTouch
+                      ? null
+                      : () => setState(() => _toolbarOverride = !showToolbar),
+                ),
+                if (widget.sessions.length > 1)
+                  TerminalSessionStrip(
+                    sessions: widget.sessions,
+                    current: widget.terminal,
+                    palette: palette,
+                    onSwitch: widget.onSwitch,
+                  ),
+                LiveRegion(message: status),
+                Expanded(
+                  child: Focus(
+                    focusNode: _keyFocus,
+                    autofocus: !closed,
+                    onKeyEvent: _onKey,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: toolbarSpace),
+                            child: Semantics(
+                              container: true,
+                              readOnly: true,
+                              label: l10n.terminalOutput,
+                              hint: l10n.terminalReadOnly,
+                              child: session == null
+                                  ? _simulated(wide, mono, palette)
+                                  : _emulator(
+                                      session,
+                                      fontSize,
+                                      palette,
+                                      family,
+                                    ),
                             ),
                           ),
-                          if (showToolbar)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: TerminalToolbar(
-                                palette: palette,
-                                mods: _mods,
-                                pages: backend.terminalKeyPages,
-                                expanded: _arrowsOpen,
-                                keyboardVisible: keyboardVisible,
-                                bottomInset: bottomInset,
-                                onToggleExpanded: () {
-                                  _haptic();
-                                  setState(() => _arrowsOpen = !_arrowsOpen);
-                                },
-                                onKey: _tapKey,
-                                onModifier: (mod) {
-                                  setState(() => _mods.tap(mod));
-                                  _haptic();
-                                },
-                                onSnippets: () => unawaited(_openSnippets()),
-                                onPaste: () => unawaited(_paste()),
-                                onCompose: () => unawaited(_compose()),
-                                onKeyboard: _toggleKeyboard,
-                              ),
-                            ),
-                          // The IME target: 1x1, invisible and untouchable, so
-                          // the keyboard types into the shell without an input
-                          // line, and a tap on the grid never reaches it.
+                        ),
+                        if (showToolbar)
                           Positioned(
                             left: 0,
-                            top: 0,
-                            width: 1,
-                            height: 1,
-                            child: IgnorePointer(
-                              child: ExcludeSemantics(
-                                child: Opacity(
-                                  opacity: 0,
-                                  child: TextField(
-                                    controller: _ime,
-                                    focusNode: _imeFocus,
-                                    keyboardType: TextInputType.multiline,
-                                    textInputAction: TextInputAction.newline,
-                                    maxLines: null,
-                                    autocorrect: false,
-                                    enableSuggestions: false,
-                                    enableInteractiveSelection: false,
-                                    showCursor: false,
-                                    style: mono.copyWith(
-                                      color: const Color(0x00000000),
-                                    ),
-                                    decoration: const InputDecoration.collapsed(
-                                      hintText: null,
-                                    ),
+                            right: 0,
+                            bottom: 0,
+                            child: TerminalToolbar(
+                              palette: palette,
+                              mods: _mods,
+                              pages: backend.terminalKeyPages,
+                              expanded: _arrowsOpen,
+                              keyboardVisible: keyboardVisible,
+                              bottomInset: bottomInset,
+                              onToggleExpanded: () {
+                                _haptic();
+                                setState(() => _arrowsOpen = !_arrowsOpen);
+                              },
+                              onKey: _tapKey,
+                              onModifier: (mod) {
+                                setState(() => _mods.tap(mod));
+                                _haptic();
+                              },
+                              onSnippets: () => unawaited(_openSnippets()),
+                              onPaste: () => unawaited(_paste()),
+                              onCompose: () => unawaited(_compose()),
+                              onKeyboard: _toggleKeyboard,
+                            ),
+                          ),
+                        // The IME target: 1x1, invisible and untouchable, so
+                        // the keyboard types into the shell without an input
+                        // line, and a tap on the grid never reaches it.
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          width: 1,
+                          height: 1,
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: Opacity(
+                                opacity: 0,
+                                child: TextField(
+                                  controller: _ime,
+                                  focusNode: _imeFocus,
+                                  keyboardType: TextInputType.multiline,
+                                  textInputAction: TextInputAction.newline,
+                                  maxLines: null,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  enableInteractiveSelection: false,
+                                  showCursor: false,
+                                  style: mono.copyWith(
+                                    color: const Color(0x00000000),
+                                  ),
+                                  decoration: const InputDecoration.collapsed(
+                                    hintText: null,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -709,8 +715,10 @@ class _TerminalPageState extends State<TerminalPage>
   /// On a phone the toolbar is always there: it is the only way to open the
   /// keyboard, so hiding it while Android reports a physical keyboard (the
   /// emulator does) would leave no way in. A desktop window has a hardware
-  /// keyboard, so it hides unless Settings or `?keys=1` asks for it.
+  /// keyboard, so it hides unless Settings, `?keys=1`, or the title bar toggle
+  /// asks for it.
   bool _showToolbar(BuildContext context) {
+    if (_toolbarOverride case final override?) return override;
     if (BackendScope.of(context).terminalKeyRowWithKeyboard) return true;
     if (previewParam('keys') == '1') return true;
     return switch (defaultTargetPlatform) {
@@ -864,8 +872,9 @@ class _Grabber extends StatelessWidget {
   }
 }
 
-/// The narrow title bar: close dot and app mark, the session title, and a
-/// small SSH badge that doubles as Reconnect once the session dropped.
+/// The title bar: discoverable close button, session title, optional toolbar
+/// and agents toggles, and an SSH status badge that doubles as Reconnect once
+/// the session dropped.
 class _TitleBar extends StatelessWidget {
   const _TitleBar({
     required this.title,
@@ -873,9 +882,12 @@ class _TitleBar extends StatelessWidget {
     required this.mono,
     required this.status,
     required this.statusColor,
+    required this.showStatusText,
     required this.onClose,
     this.reconnect,
     this.agents,
+    this.toolbarOpen = false,
+    this.onToggleToolbar,
   });
 
   final String title;
@@ -883,9 +895,12 @@ class _TitleBar extends StatelessWidget {
   final TextStyle mono;
   final String status;
   final Color statusColor;
+  final bool showStatusText;
   final VoidCallback onClose;
   final VoidCallback? reconnect;
   final VoidCallback? agents;
+  final bool toolbarOpen;
+  final VoidCallback? onToggleToolbar;
 
   @override
   Widget build(BuildContext context) {
@@ -894,64 +909,111 @@ class _TitleBar extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: SizedBox(
-        height: 42,
+        height: 48,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Row(
             children: [
               Semantics(
+                container: true,
                 button: true,
                 label: l10n.close,
                 onTap: onClose,
                 excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: TapFeedback(
+                  key: const ValueKey('terminal-close'),
                   onTap: onClose,
+                  excludeFromSemantics: true,
+                  shape: AppShape.full,
                   child: SizedBox(
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: palette.error,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        Container(
-                          width: 24,
-                          height: 24,
-                          decoration: ShapeDecoration(
-                            color: palette.surface,
-                            shape: AppShape.all(7).copyWith(
-                              side: BorderSide(
-                                color: palette.border,
-                                width: 0.5,
-                              ),
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: ShapeDecoration(
+                          color: palette.surface,
+                          shape: AppShape.full.copyWith(
+                            side: BorderSide(
+                              color: palette.border,
+                              width: 0.75,
                             ),
                           ),
-                          child: Center(
-                            child: _AppMark(palette: palette, size: 14),
+                        ),
+                        child: Center(
+                          child: GlyphIcon(
+                            Glyphs.close,
+                            size: 15,
+                            color: palette.foreground,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
+              if (onToggleToolbar case final toggle?)
+                Semantics(
+                  container: true,
+                  button: true,
+                  selected: toolbarOpen,
+                  label: l10n.terminalToolbar,
+                  value: toolbarOpen ? l10n.terminalKeyOn : null,
+                  onTap: toggle,
+                  excludeSemantics: true,
+                  child: TapFeedback(
+                    key: const ValueKey('terminal-toolbar-toggle'),
+                    onTap: toggle,
+                    excludeFromSemantics: true,
+                    shape: AppShape.full,
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: Container(
+                          width: 32,
+                          height: 30,
+                          decoration: ShapeDecoration(
+                            color: toolbarOpen
+                                ? palette.accent.withValues(alpha: 0.16)
+                                : palette.surface,
+                            shape: AppShape.all(9).copyWith(
+                              side: BorderSide(
+                                color: toolbarOpen
+                                    ? palette.accent.withValues(alpha: 0.5)
+                                    : palette.border,
+                                width: 0.75,
+                              ),
+                            ),
+                          ),
+                          child: Center(
+                            child: GlyphIcon(
+                              Glyphs2.keyboard,
+                              size: 16,
+                              color: toolbarOpen
+                                  ? palette.accent
+                                  : palette.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: mono.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: palette.foreground,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: mono.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: palette.foreground,
+                    ),
                   ),
                 ),
               ),
@@ -963,19 +1025,22 @@ class _TitleBar extends StatelessWidget {
                     return ListenableBuilder(
                       listenable: herdr,
                       builder: (context, _) => SizedBox(
-                        width: herdr.ready ? 34 : 0,
+                        width: herdr.ready ? 44 : 0,
                         child: herdr.ready
                             ? Semantics(
+                                container: true,
                                 button: true,
                                 label: l10n.agentsTitle,
                                 onTap: agents,
                                 excludeSemantics: true,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
+                                child: TapFeedback(
+                                  key: const ValueKey('terminal-agents'),
                                   onTap: agents,
+                                  excludeFromSemantics: true,
+                                  shape: AppShape.full,
                                   child: SizedBox(
-                                    width: 34,
-                                    height: 40,
+                                    width: 44,
+                                    height: 44,
                                     child: Center(
                                       child: GlyphIcon(
                                         Glyphs2.agents,
@@ -994,18 +1059,23 @@ class _TitleBar extends StatelessWidget {
               if (reconnect != null)
                 _ReconnectButton(
                   label: l10n.reconnect,
+                  status: status,
+                  statusColor: statusColor,
                   color: palette.accent,
                   mono: mono,
                   onTap: reconnect!,
+                )
+              else ...[
+                const SizedBox(width: 2),
+                _SshBadge(
+                  status: status,
+                  showStatusText: showStatusText,
+                  compact: MediaQuery.sizeOf(context).width < 380,
+                  color: statusColor,
+                  palette: palette,
+                  mono: mono,
                 ),
-              const SizedBox(width: 4),
-              _SshBadge(
-                status: status,
-                color: statusColor,
-                palette: palette,
-                mono: mono,
-                onTap: reconnect,
-              ),
+              ],
             ],
           ),
         ),
@@ -1014,57 +1084,21 @@ class _TitleBar extends StatelessWidget {
   }
 }
 
-/// The launcher icon's 3x3 node grid, one node lit: the app mark, drawn small
-/// enough for the title bar.
-class _AppMark extends StatelessWidget {
-  const _AppMark({required this.palette, required this.size});
-
-  final TerminalPalette palette;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final dot = size / 6;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          for (var row = 0; row < 3; row++)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var column = 0; column < 3; column++)
-                  Container(
-                    width: dot,
-                    height: dot,
-                    decoration: BoxDecoration(
-                      color: row == 1 && column == 1
-                          ? palette.accent
-                          : palette.foreground.withValues(alpha: 0.45),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A dropped session's only extra control, kept to a word so the title bar
-/// stays narrow; the badge next to it carries the state.
+/// A dropped session's single reconnect control, combining status dot and
+/// action so narrow title bars never duplicate or overflow.
 class _ReconnectButton extends StatelessWidget {
   const _ReconnectButton({
     required this.label,
+    required this.status,
+    required this.statusColor,
     required this.color,
     required this.mono,
     required this.onTap,
   });
 
   final String label;
+  final String status;
+  final Color statusColor;
   final Color color;
   final TextStyle mono;
   final VoidCallback onTap;
@@ -1072,23 +1106,53 @@ class _ReconnectButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
-      label: label,
+      label: '$label, $status',
       onTap: onTap,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: TapFeedback(
+        key: const ValueKey('terminal-reconnect'),
         onTap: onTap,
-        child: Container(
-          height: 40,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            label,
-            style: mono.copyWith(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: color,
+        excludeFromSemantics: true,
+        shape: AppShape.full,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          child: Center(
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              decoration: ShapeDecoration(
+                color: color.withValues(alpha: 0.14),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: color.withValues(alpha: 0.36),
+                    width: 0.75,
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    style: mono.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1097,67 +1161,58 @@ class _ReconnectButton extends StatelessWidget {
   }
 }
 
-/// A small SSH badge with the session's state dot; with a dropped session a
-/// tap dials again instead of showing a Reconnect button in the header.
+/// A small SSH badge with the session's state dot and text.
 class _SshBadge extends StatelessWidget {
   const _SshBadge({
     required this.status,
+    required this.showStatusText,
+    required this.compact,
     required this.color,
     required this.palette,
     required this.mono,
-    this.onTap,
   });
 
   final String status;
+  final bool showStatusText;
+  final bool compact;
   final Color color;
   final TerminalPalette palette;
   final TextStyle mono;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final text = showStatusText ? (compact ? status : 'SSH · $status') : 'SSH';
     return Semantics(
-      button: onTap != null,
+      container: true,
       label: 'SSH, $status',
-      hint: onTap == null ? null : l10n.reconnect,
-      onTap: onTap,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: ShapeDecoration(
-            color: color.withValues(alpha: 0.12),
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: color.withValues(alpha: 0.28),
-                width: 0.5,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: 0.12),
+          shape: StadiumBorder(
+            side: BorderSide(color: color.withValues(alpha: 0.32), width: 0.75),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              text,
+              style: mono.copyWith(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: color,
               ),
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                'SSH',
-                style: mono.copyWith(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );

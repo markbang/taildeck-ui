@@ -8,6 +8,7 @@ import '../agents_phase.dart';
 import '../backend.dart';
 import '../data.dart';
 import '../demo/demo.dart';
+import '../demo/demo_herdr.dart';
 import '../glyphs.dart';
 import '../herdr.dart';
 import '../l10n.dart';
@@ -44,6 +45,13 @@ class _AgentsPageState extends State<AgentsPage> {
   String _notice = '';
   bool _loadingWorkspaces = false;
   bool _previewRetried = false;
+  HerdrController? _demoHerdr;
+
+  @override
+  void dispose() {
+    _demoHerdr?.dispose();
+    super.dispose();
+  }
 
   /// Whether this page's tab is the one on screen; `TabSwitcher` keeps every
   /// page alive and ticks only the current one.
@@ -128,6 +136,11 @@ class _AgentsPageState extends State<AgentsPage> {
   }
 
   void _openAgent(HerdrController herdr, HerdrAgent agent) {
+    BaseNavigator.push(context, AgentChatPage(agent: agent, herdr: herdr));
+  }
+
+  void _openDemoAgent(HerdrAgent agent) {
+    final herdr = _demoHerdr ??= demoHerdr(status: agent.status.name);
     BaseNavigator.push(context, AgentChatPage(agent: agent, herdr: herdr));
   }
 
@@ -439,10 +452,8 @@ class _AgentsPageState extends State<AgentsPage> {
               dividerInset: 64,
               children: [
                 for (final agent in group.items)
-                  _AgentRow(
-                    key: ObjectKey(agent),
-                    showProject: group.section == 'Needs you',
-                    agent: HerdrAgent(
+                  () {
+                    final item = HerdrAgent(
                       paneId: agent.window,
                       kind: agent.name,
                       label: agent.name,
@@ -451,8 +462,14 @@ class _AgentsPageState extends State<AgentsPage> {
                       title: agent.demoTask == null
                           ? agent.task
                           : demoTaskText(agent.demoTask, zh: l10n.isZh),
-                    ),
-                  ),
+                    );
+                    return _AgentRow(
+                      key: ObjectKey(agent),
+                      showProject: group.section == 'Needs you',
+                      agent: item,
+                      onTap: () => _openDemoAgent(item),
+                    );
+                  }(),
               ],
             ),
           ),
@@ -609,7 +626,13 @@ class _AgentRow extends StatelessWidget {
                         style: AppTextStyle.body.of(context, emphasized: true),
                       ),
                     ),
-                    StatusPill(label: label, tint: tint),
+                    StatusPill(
+                      label: label,
+                      tint: tint,
+                      dot:
+                          agent.status == HerdrStatus.working ||
+                          agent.status == HerdrStatus.blocked,
+                    ),
                   ],
                 ),
                 if (detail.isNotEmpty)
@@ -623,6 +646,12 @@ class _AgentRow extends StatelessWidget {
               ],
             ),
           ),
+          if (onTap != null)
+            GlyphIcon(
+              Glyphs.chevronForward,
+              size: 15,
+              color: context.colorScheme.onSurfaceVariant,
+            ),
         ],
       ),
     );

@@ -105,16 +105,20 @@ class _ServicesPageState extends State<ServicesPage> {
     final loadError = store.loadError;
     return PageBody(
       title: l10n.tabServices,
-      trailing: IconButton(
+      trailing: LoadingButton(
+        key: const ValueKey('services-add'),
+        label: l10n.addService,
+        glyph: Glyphs2.plus,
         onPressed: () => unawaited(_showServiceForm(store, backend)),
-        icon: const GlyphIcon(Glyphs2.plus),
-        tooltip: l10n.addService,
       ),
       children: [
         if (_notice.isNotEmpty) ...[
-          InlineNotice(
-            text: _notice,
-            tint: context.colorScheme.onSurfaceVariant,
+          Semantics(
+            liveRegion: true,
+            child: InlineNotice(
+              text: _notice,
+              tint: context.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 14),
         ],
@@ -123,11 +127,15 @@ class _ServicesPageState extends State<ServicesPage> {
           const SizedBox(height: 18),
         ],
         if (loadError != null) ...[
-          InlineNotice(text: l10n.serviceLoadFailed('$loadError')),
+          Semantics(
+            liveRegion: true,
+            child: InlineNotice(text: l10n.serviceLoadFailed('$loadError')),
+          ),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
               onPressed: () => unawaited(store.load()),
+              style: ButtonStyle.from(minimumSize: const Size(44, 44)),
               child: Text(l10n.retry),
             ),
           ),

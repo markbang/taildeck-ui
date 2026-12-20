@@ -170,14 +170,19 @@ void main() {
     final bridge = FakeBridge()
       ..statusReply = {'state': 'Starting', 'netmap': false};
     final backend = await _showPage(tester, store, bridge);
-    await tester.tap(_icon('Add service'));
+    final addButton = find.text('Add service');
+    await tester.tap(
+      addButton.evaluate().isNotEmpty ? addButton : _icon('Add service'),
+    );
     await pumpFrames(tester, const Duration(milliseconds: 600));
 
     final selects = find.byType(SelectRow<String>);
     expect(tester.widget<SelectRow<String>>(selects.first).options, isEmpty);
     final fields = find.byType(EditableText);
-    await tester.enterText(fields.at(0), 'Example');
-    await tester.enterText(fields.at(1), '3000');
+    await tester.enterText(fields.at(0), '3000');
+    await tester.enterText(fields.at(1), 'Example');
+    await tester.tap(find.byKey(const ValueKey('service-scheme-path-toggle')));
+    await pumpFrames(tester, const Duration(milliseconds: 600));
     await tester.enterText(fields.at(2), '/health');
 
     bridge.statusReply = FakeBridge.readyStatus;
@@ -185,7 +190,7 @@ void main() {
     await tester.pump();
     expect(tester.widget<SelectRow<String>>(selects.first).value, 'bangwu');
     expect(
-      tester.widget<EditableText>(fields.first).controller.text,
+      tester.widget<EditableText>(fields.at(1)).controller.text,
       'Example',
     );
 
@@ -197,7 +202,11 @@ void main() {
     expect(storage.writes, 1);
     expect(store.all, isEmpty);
     expect(
-      tester.widget<LoadingButton>(find.byType(LoadingButton)).onPressed,
+      tester
+          .widget<LoadingButton>(
+            find.ancestor(of: save, matching: find.byType(LoadingButton)),
+          )
+          .onPressed,
       isNull,
     );
     expect(tester.widget<IconButton>(_icon('Close')).onPressed, isNull);
@@ -224,7 +233,7 @@ void main() {
     expect(find.text('Service saved'), findsNothing);
     expect(store.all, isEmpty);
     expect(
-      tester.widget<EditableText>(fields.first).controller.text,
+      tester.widget<EditableText>(fields.at(1)).controller.text,
       'Example',
     );
 

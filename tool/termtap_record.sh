@@ -246,7 +246,7 @@ open_session() {
   point=$(find_or_scroll "$node") || { note "$node: not in the node list"; return 1; }
   tap_xy "$point"
   sleep 1.5
-  point=$(find_or_scroll "SSH") || { note "$node: no SSH action"; return 1; }
+  point=$(find_or_scroll "Connect SSH") || { note "$node: no Connect SSH action"; return 1; }
   tap_xy "$point"
   sleep 1.5
   point=$(find_or_scroll "Connect") || { note "$node: no Connect button"; return 1; }

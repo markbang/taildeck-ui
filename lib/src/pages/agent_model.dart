@@ -62,17 +62,21 @@ class ModelCapsule extends StatelessWidget {
           ? l10n.agentModelSwitching(target)
           : l10n.agentModelCapsule(name, effortLabel(l10n, settings.effort)),
       value: failed ? l10n.agentModelSwitchFailedShort : null,
+      onTap: onTap,
+      onLongPress: onLongPress,
       onLongPressHint: l10n.agentModelDetails,
       excludeSemantics: true,
       child: GestureDetector(
+        excludeFromSemantics: true,
         onLongPress: onLongPress,
         child: TapFeedback(
           onTap: onTap,
+          excludeFromSemantics: true,
           shape: AppShape.full,
           child: Container(
             key: const ValueKey('model-capsule'),
-            constraints: const BoxConstraints(maxWidth: 160, minHeight: 36),
-            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            constraints: const BoxConstraints(maxWidth: 160, minHeight: 44),
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             decoration: ShapeDecoration(
               color: failed
                   ? scheme.error.withValues(alpha: 0.14)

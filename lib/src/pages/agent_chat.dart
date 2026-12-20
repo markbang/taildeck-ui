@@ -647,7 +647,15 @@ class _AgentChatPageState extends State<AgentChatPage> {
                 bottom: 0,
                 child: SizeReport(
                   onSize: _onDock,
-                  child: PageFooter(child: _composer(context, l10n)),
+                  child: PageFooter(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: _composer(context, l10n),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               PositionedDirectional(
@@ -663,18 +671,18 @@ class _AgentChatPageState extends State<AgentChatPage> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        FadeThrough(
-                          child: StatusPill(
-                            key: ValueKey(status),
-                            label: status,
-                            tint: tint,
-                            dot: true,
-                            pulse:
-                                _agent.status == HerdrStatus.working ||
-                                _agent.status == HerdrStatus.blocked,
+                        if (_agent.status == HerdrStatus.blocked ||
+                            _agent.status == HerdrStatus.done) ...[
+                          FadeThrough(
+                            child: StatusPill(
+                              key: ValueKey(status),
+                              label: status,
+                              tint: tint,
+                              dot: _agent.status == HerdrStatus.blocked,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
+                          const SizedBox(width: 6),
+                        ],
                         ModelCapsule(
                           settings: _shownSettings,
                           restarting: _restarting,
@@ -1017,14 +1025,33 @@ class _AgentChatPageState extends State<AgentChatPage> {
                 const SizedBox(width: 8),
                 GestureDetector(
                   onLongPress: _working ? () => unawaited(_sendNow()) : null,
-                  child: IconButton(
-                    onPressed: _sending ? null : () => unawaited(_send()),
-                    icon: _sending
-                        ? const ActivityIndicator(size: 18)
-                        : GlyphIcon(
-                            _working ? Glyphs2.schedule : Glyphs2.arrowUp,
-                          ),
-                    tooltip: _working ? l10n.agentQueued : l10n.agentSend,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: _working
+                          ? scheme.surfaceContainerHigh
+                          : scheme.primary,
+                      shape: AppShape.full,
+                    ),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: IconButton(
+                        key: const ValueKey('agent-send-button'),
+                        onPressed: _sending ? null : () => unawaited(_send()),
+                        icon: _sending
+                            ? ActivityIndicator(
+                                size: 18,
+                                color: _working ? null : scheme.onPrimary,
+                              )
+                            : GlyphIcon(
+                                _working ? Glyphs2.schedule : Glyphs2.arrowUp,
+                                color: _working
+                                    ? scheme.onSurface
+                                    : scheme.onPrimary,
+                              ),
+                        tooltip: _working ? l10n.agentQueued : l10n.agentSend,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1389,10 +1416,7 @@ class _MessageBlock extends StatelessWidget {
           ),
         );
       case 'thinking':
-        return _ThinkingCard(
-          text: message.text,
-          style: caption.copyWith(fontStyle: FontStyle.italic),
-        );
+        return _ThinkingCard(text: message.text, style: caption);
       case 'output':
         return CommandOutput(text: message.text, style: mono);
       case 'system' || 'command' || 'recap':
@@ -1946,10 +1970,14 @@ class _WorkingBar extends StatelessWidget {
         children: [
           Expanded(
             child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+              key: const ValueKey('agent-working-bar'),
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
               decoration: ShapeDecoration(
                 color: scheme.surfaceContainerHigh,
-                shape: AppShape.full,
+                shape: AppShape.full.copyWith(
+                  side: BorderSide(color: scheme.outlineVariant, width: 0.75),
+                ),
               ),
               child: Row(
                 children: [
@@ -1960,10 +1988,44 @@ class _WorkingBar extends StatelessWidget {
                       activity,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.caption1.of(context),
+                      style: AppTextStyle.footnote.of(
+                        context,
+                        emphasized: true,
+                      ),
                     ),
                   ),
-                  TextButton(onPressed: onStop, child: Text(l10n.agentStop)),
+                  const SizedBox(width: 4),
+                  Semantics(
+                    container: true,
+                    button: true,
+                    label: l10n.agentStop,
+                    excludeSemantics: true,
+                    onTap: onStop,
+                    child: TapFeedback(
+                      key: const ValueKey('agent-stop-button'),
+                      onTap: onStop,
+                      shape: AppShape.full,
+                      excludeFromSemantics: true,
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minWidth: 52,
+                          minHeight: 44,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: ShapeDecoration(
+                          color: scheme.error.withValues(alpha: 0.14),
+                          shape: AppShape.full,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          l10n.agentStop,
+                          style: AppTextStyle.footnote
+                              .of(context, emphasized: true)
+                              .copyWith(color: scheme.error),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1977,16 +2039,26 @@ class _WorkingBar extends StatelessWidget {
                 shape: AppShape.full,
                 semanticsLabel: l10n.agentSubagentsRunning,
                 child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 9,
                   ),
                   decoration: ShapeDecoration(
                     color: scheme.surfaceContainerHigh,
-                    shape: AppShape.full,
+                    shape: AppShape.full.copyWith(
+                      side: BorderSide(
+                        color: scheme.outlineVariant,
+                        width: 0.75,
+                      ),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       GlyphIcon(
                         Glyphs2.agents,
@@ -2038,45 +2110,63 @@ class _TodoTrackState extends State<_TodoTrack> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TapFeedback(
+            Semantics(
+              container: true,
+              button: true,
+              expanded: _open,
+              label: [
+                l10n.agentTodoProgress(done, widget.todos.length),
+                if (current != null) current.text,
+              ].join(l10n.isZh ? '，' : ', '),
+              excludeSemantics: true,
               onTap: () => setState(() => _open = !_open),
-              shape: AppShape.all(AppCorner.sm),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Row(
-                  children: [
-                    GlyphIcon(
-                      Glyphs2.checklist,
-                      size: 16,
-                      color: scheme.primary,
+              child: TapFeedback(
+                onTap: () => setState(() => _open = !_open),
+                excludeFromSemantics: true,
+                shape: AppShape.all(AppCorner.sm),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      l10n.agentTodoProgress(done, widget.todos.length),
-                      style: AppTextStyle.caption1
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.primary),
-                    ),
-                    const SizedBox(width: 8),
-                    if (!_open)
-                      Expanded(
-                        child: Text(
-                          current?.text ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.caption2
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
+                    child: Row(
+                      children: [
+                        GlyphIcon(
+                          Glyphs2.checklist,
+                          size: 16,
+                          color: scheme.primary,
                         ),
-                      )
-                    else
-                      const Spacer(),
-                    RotatingChevron(
-                      open: _open,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
+                        const SizedBox(width: 8),
+                        Text(
+                          l10n.agentTodoProgress(done, widget.todos.length),
+                          style: AppTextStyle.caption1
+                              .of(context, emphasized: true)
+                              .copyWith(color: scheme.primary),
+                        ),
+                        const SizedBox(width: 8),
+                        if (!_open)
+                          Expanded(
+                            child: Text(
+                              current?.text ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        RotatingChevron(
+                          open: _open,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2297,45 +2387,60 @@ class _ToolGroupState extends State<_ToolGroup> {
           ].join(' · ');
     final shown = _open
         ? messages
-        : running != null
+        : running != null && (running.images.isNotEmpty || running.isSubagent)
         ? [running]
         : const <HerdrMessage>[];
     return AnimatedContentSize(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TapFeedback(
+          Semantics(
+            container: true,
+            button: true,
+            expanded: _open,
+            label: summary,
+            excludeSemantics: true,
             onTap: () => setState(() => _open = !_open),
-            shape: AppShape.all(AppCorner.sm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-              child: Row(
-                children: [
-                  if (running != null)
-                    const ActivityIndicator(size: 16)
-                  else
-                    GlyphIcon(
-                      Glyphs2.doc,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.caption1
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.onSurfaceVariant),
-                    ),
+            child: TapFeedback(
+              onTap: () => setState(() => _open = !_open),
+              excludeFromSemantics: true,
+              shape: AppShape.all(AppCorner.sm),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
                   ),
-                  RotatingChevron(
-                    open: _open,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
+                  child: Row(
+                    children: [
+                      if (running != null)
+                        const ActivityIndicator(size: 16)
+                      else
+                        GlyphIcon(
+                          Glyphs2.doc,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.caption1
+                              .of(context, emphasized: true)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                      RotatingChevron(
+                        open: _open,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -2401,46 +2506,59 @@ class _ThinkingCardState extends State<_ThinkingCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TapFeedback(
+              Semantics(
+                container: true,
+                button: true,
+                expanded: _open,
+                label: l10n.agentThinking,
+                value: firstLine.isEmpty ? null : firstLine,
+                excludeSemantics: true,
                 onTap: () => setState(() => _open = !_open),
-                shape: AppShape.all(AppCorner.md),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
-                  child: Row(
-                    children: [
-                      GlyphIcon(
-                        Glyphs2.bolt,
-                        size: 15,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n.agentThinking,
-                        style: AppTextStyle.caption1.of(
-                          context,
-                          emphasized: true,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (!_open)
-                        Expanded(
-                          child: Text(
-                            firstLine,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.caption2
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
+                child: TapFeedback(
+                  onTap: () => setState(() => _open = !_open),
+                  excludeFromSemantics: true,
+                  shape: AppShape.all(AppCorner.md),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                      child: Row(
+                        children: [
+                          GlyphIcon(
+                            Glyphs2.bolt,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
                           ),
-                        )
-                      else
-                        const Spacer(),
-                      RotatingChevron(
-                        open: _open,
-                        size: 15,
-                        color: scheme.onSurfaceVariant,
+                          const SizedBox(width: 8),
+                          Text(
+                            l10n.agentThinking,
+                            style: AppTextStyle.caption1.of(
+                              context,
+                              emphasized: true,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (!_open)
+                            Expanded(
+                              child: Text(
+                                firstLine,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyle.caption2
+                                    .of(context)
+                                    .copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            )
+                          else
+                            const Spacer(),
+                          RotatingChevron(
+                            open: _open,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

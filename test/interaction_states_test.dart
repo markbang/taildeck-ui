@@ -52,7 +52,7 @@ Future<TaildeckBackend> _nodes(WidgetTester tester, _Bridge bridge) async {
     goldenApp(
       home: BackendScope(
         backend: backend,
-        child: NodesPage(onOpenNode: (_) {}, onToggleTheme: () {}),
+        child: NodesPage(onOpenNode: (_) {}),
       ),
     ),
   );

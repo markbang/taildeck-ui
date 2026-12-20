@@ -84,6 +84,15 @@ type_text() {
   sleep 0.4
 }
 
+fill_last_edit() { # <value>
+  local point
+  point=$(ui edits | tail -n 1)
+  [ -n "$point" ] || { note "no text field"; return 1; }
+  tap_xy "$point"
+  type_text "$1"
+  hide_ime
+}
+
 fill_edit() { # <index> <value>
   local point
   point=$(ui edit "$1") || { note "no text field $1"; return 1; }
@@ -236,16 +245,16 @@ relaunch() {
 first_connect() {
   tap_xy "$(row "$peer")"
   sleep 1.5
-  tap_label "SSH" || { note "no SSH action"; return 1; }
+  tap_label "Connect SSH" || { note "no Connect SSH action"; return 1; }
   sleep 1.5
   shot 02-sheet-first
   tap_label "Connect" || { note "no Connect"; return 1; }
   wait_for "Terminal output" 30
 }
 
-# ---- 2. after a force-stop the tap goes straight in -----------------------
+# ---- 2. after a force-stop the saved-action button goes straight in ------
 tap_straight_in() {
-  tap_xy "$(row "$peer")"
+  tap_label "SSH $peer" || { note "no SSH $peer button"; return 1; }
   sleep 0.6
   ui has "Authentication" > /dev/null 2>&1 && note "straight-in: the sheet showed"
   wait_for "Terminal output" 30
@@ -305,9 +314,9 @@ else
   fail "the row does not show Key after the edit"
 fi
 shot 06-list-key
-tap_xy "$(row "$peer")"
+tap_label "SSH $peer" || fail "no SSH $peer button"
 wait_for "Terminal output" 30 && ! ui has "Authentication" > /dev/null 2>&1 \
-  && note "key auth: next tap went straight in" || fail "key auth was not used on the next tap"
+  && note "key auth: quick button went straight in" || fail "key auth was not used on the quick button"
 
 # ---- 4. a second device keeps its own -----------------------------------
 to_list || true
@@ -315,12 +324,12 @@ sleep 1
 if wait_row "$peer_b"; then
   tap_xy "$(row "$peer_b")"
   sleep 1.5
-  ui has "Scan common ports" > /dev/null 2>&1 \
+  ui has "Scan ports" > /dev/null 2>&1 \
     && note "$peer_b: first tap opened the actions" || fail "$peer_b: no actions on first tap"
-  tap_label "SSH" || true
+  tap_label "Connect SSH" || true
   sleep 1.5
   pick_auth "Password" || true
-  fill_edit 2 "anything" || true
+  fill_last_edit "anything" || true
   tap_label "Connect" || true
   wait_for "Terminal output" 30 && note "$peer_b: password login up" || fail "$peer_b: password login"
   relaunch || true
@@ -328,7 +337,7 @@ if wait_row "$peer_b"; then
   note "rows: $(ui text "SSH · " || true) | $(ui text "· Password" || true)"
   ui has "· Key" > /dev/null 2>&1 && ui has "· Password" > /dev/null 2>&1 \
     || fail "the two devices do not show their own methods"
-  tap_xy "$(row "$peer_b")"
+  tap_label "SSH $peer_b" || fail "no SSH $peer_b button"
   sleep 2
   shot 08-password-sheet
   ui has "Authentication" > /dev/null 2>&1 \

@@ -18,20 +18,22 @@ class NodesPage extends StatefulWidget {
   const NodesPage({
     super.key,
     required this.onOpenNode,
-    required this.onToggleTheme,
+    this.onQuickAction,
     this.onNodeActions,
     this.connecting = const {},
   });
 
-  /// A tap: the device's saved connection, or its actions.
+  /// A tap on a device or traffic row always opens its detail page.
   final ValueChanged<NodeItem> onOpenNode;
 
-  /// A long press (or secondary click): the actions, always.
+  /// A tap on a device's remembered SSH/Ping button runs it directly.
+  final ValueChanged<NodeItem>? onQuickAction;
+
+  /// A long press (or secondary click) opens the device detail page.
   final ValueChanged<NodeItem>? onNodeActions;
 
   /// `deviceKey`s dialing their saved connection.
   final Set<String> connecting;
-  final VoidCallback onToggleTheme;
 
   @override
   State<NodesPage> createState() => _NodesPageState();
@@ -59,7 +61,8 @@ class _NodesPageState extends State<NodesPage> {
   @override
   Widget build(BuildContext context) {
     final onOpenNode = widget.onOpenNode;
-    final onNodeActions = widget.onNodeActions;
+    final onQuickAction = widget.onQuickAction;
+    final onNodeActions = widget.onNodeActions ?? onOpenNode;
     final scheme = context.colorScheme;
     final l10n = AppLocalizations.of(context);
     final backend = BackendScope.of(context);
@@ -78,14 +81,11 @@ class _NodesPageState extends State<NodesPage> {
     final offline = filtered.where((node) => !node.online).toList();
     // Nothing to show yet: the node is coming up, not missing.
     final starting = backend.tailnetPending;
+    final tailnet = live ? backend.tailnet : (demoData ? demoTailnet : '');
     return PageBody(
-      title: live ? backend.tailnet : (demoData ? demoTailnet : l10n.tabNodes),
+      title: l10n.tabNodes,
+      subtitle: tailnet.isEmpty ? null : tailnet,
       onRefresh: live ? backend.refresh : null,
-      trailing: IconButton(
-        onPressed: widget.onToggleTheme,
-        icon: const GlyphIcon(Glyphs2.sun),
-        tooltip: AppLocalizations.of(context).theme,
-      ),
       children: [
         if (!backend.available && !kIsWeb) ...[
           InlineNotice(text: l10n.backendUnavailable),
@@ -166,9 +166,10 @@ class _NodesPageState extends State<NodesPage> {
                         },
                         connecting: widget.connecting.contains(deviceKey(node)),
                         onTap: () => onOpenNode(node),
-                        onLongPress: onNodeActions == null
+                        onQuickAction: onQuickAction == null
                             ? null
-                            : () => onNodeActions(node),
+                            : () => onQuickAction(node),
+                        onLongPress: () => onNodeActions(node),
                       ),
                   ],
                 ),
@@ -351,6 +352,7 @@ class _PeerRow extends StatelessWidget {
     super.key,
     required this.node,
     required this.onTap,
+    this.onQuickAction,
     this.onLongPress,
     this.saved,
     this.connecting = false,
@@ -358,9 +360,11 @@ class _PeerRow extends StatelessWidget {
 
   final NodeItem node;
   final VoidCallback onTap;
+  final VoidCallback? onQuickAction;
   final VoidCallback? onLongPress;
 
-  /// The saved connection a tap uses; null when the tap opens the actions.
+  /// The saved connection offered as a dedicated one-tap button; null when none
+  /// is ready.
   final SavedConnection? saved;
   final bool connecting;
 
@@ -372,6 +376,7 @@ class _PeerRow extends StatelessWidget {
     final seenAt = node.online ? null : node.lastSeenAt;
     final seen = seenAt == null ? null : l10n.lastSeen(seenAt, now);
     final saved = this.saved;
+    final hasQuickAction = saved != null && onQuickAction != null;
     final method = connecting
         ? l10n.connecting
         : saved == null
@@ -403,48 +408,136 @@ class _PeerRow extends StatelessWidget {
           ),
       ],
     );
-    return RowSemantics(
-      label: method == null ? nodeLabel : '$nodeLabel, $method',
-      hint: onLongPress == null ? null : l10n.nodeActionsHint,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: _LongPress(
-        onLongPress: onLongPress,
-        child: TapFeedback(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                NodeBadge(node),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    spacing: 8,
-                    overflowSpacing: 5,
-                    overflowAlignment: OverflowBarAlignment.start,
+    return Row(
+      children: [
+        Expanded(
+          child: RowSemantics(
+            label: method == null ? nodeLabel : '$nodeLabel, $method',
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: _LongPress(
+              onLongPress: onLongPress,
+              child: TapFeedback(
+                onTap: onTap,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    16,
+                    12,
+                    hasQuickAction ? 8 : 16,
+                    12,
+                  ),
+                  child: Row(
                     children: [
-                      identity,
-                      if (node.online && !connecting) PathBadge(node: node),
+                      NodeBadge(node),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.spaceBetween,
+                          spacing: 8,
+                          overflowSpacing: 5,
+                          overflowAlignment: OverflowBarAlignment.start,
+                          children: [
+                            identity,
+                            if (node.online && !connecting)
+                              PathBadge(node: node),
+                          ],
+                        ),
+                      ),
+                      if (!hasQuickAction) ...[
+                        const SizedBox(width: 8),
+                        GlyphIcon(
+                          Glyphs.chevronForward,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                if (connecting)
-                  const ActivityIndicator(size: 18)
-                else
-                  GlyphIcon(
-                    switch (saved?.action) {
-                      ConnectionAction.ssh => Glyphs2.terminal,
-                      ConnectionAction.ping => Glyphs2.ping,
-                      null => Glyphs.chevronForward,
-                    },
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-              ],
+              ),
             ),
+          ),
+        ),
+        if (hasQuickAction)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: _SavedActionButton(
+              key: ValueKey('saved-action-${deviceKey(node)}'),
+              node: node,
+              saved: saved,
+              connecting: connecting,
+              onPressed: onQuickAction!,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SavedActionButton extends StatelessWidget {
+  const _SavedActionButton({
+    super.key,
+    required this.node,
+    required this.saved,
+    required this.connecting,
+    required this.onPressed,
+  });
+
+  final NodeItem node;
+  final SavedConnection saved;
+  final bool connecting;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final actionLabel = saved.action == ConnectionAction.ping
+        ? l10n.pingAction
+        : l10n.ssh;
+    final glyph = saved.action == ConnectionAction.ping
+        ? Glyphs2.ping
+        : Glyphs2.terminal;
+    final enabled = !connecting;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: enabled,
+      label: l10n.quickActionSemantics(actionLabel, node.name),
+      value: connecting ? l10n.connecting : null,
+      onTap: enabled ? onPressed : null,
+      excludeSemantics: true,
+      child: TapFeedback(
+        onTap: enabled ? onPressed : null,
+        enabled: enabled,
+        squish: true,
+        shape: AppShape.full,
+        excludeFromSemantics: true,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: ShapeDecoration(
+            color: scheme.surfaceContainerHigh,
+            shape: AppShape.full,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: 15,
+                child: connecting
+                    ? ActivityIndicator(size: 15, color: scheme.onSurface)
+                    : GlyphIcon(glyph, size: 15, color: scheme.onSurface),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                actionLabel,
+                maxLines: 1,
+                style: AppTextStyle.footnote
+                    .of(context, emphasized: true)
+                    .copyWith(color: scheme.onSurface),
+              ),
+            ],
           ),
         ),
       ),

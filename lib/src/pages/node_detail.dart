@@ -103,6 +103,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
   List<int>? _ports;
   String _scanError = '';
   String _notice = '';
+  bool _detailsExpanded = false;
 
   Future<void> _openService(Service service) async {
     final l10n = AppLocalizations.of(context);
@@ -225,39 +226,28 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
       title: node.name,
       subtitle: '${node.os} · ${node.pathLabel(l10n)}',
       onBack: widget.onBack,
-      trailing: IconButton(
-        onPressed: () => unawaited(_addService()),
-        tooltip: l10n.addService,
-        icon: const GlyphIcon(Glyphs2.plus),
-      ),
       children: [
         Focus(focusNode: _focus, child: const SizedBox.shrink()),
         Wrap(
-          spacing: 8,
+          spacing: 10,
           runSpacing: 8,
           children: [
-            ActionPill(
-              label: l10n.ssh,
-              glyph: Glyphs2.terminal,
-              selected: true,
+            _NodeActionPill(
+              key: const ValueKey('node-ssh'),
+              label: l10n.connectSsh,
+              primary: true,
               onPressed: widget.onOpenSsh,
             ),
-            ActionPill(
-              label: l10n.ping,
-              glyph: Glyphs2.ping,
+            _NodeActionPill(
+              key: const ValueKey('node-ping'),
+              label: l10n.pingAction,
               onPressed: () => unawaited(_runPing()),
               loading: _pinging,
             ),
-            ActionPill(
-              label: l10n.scanPorts,
-              glyph: Glyphs2.radar,
-              onPressed: _scan,
-              loading: _scanning,
-            ),
             if (widget.onEditConnection case final onEdit?)
-              ActionPill(
+              _NodeActionPill(
+                key: const ValueKey('node-edit-connection'),
                 label: l10n.editConnection,
-                glyph: Glyphs2.sliders,
                 onPressed: onEdit,
               ),
           ],
@@ -272,7 +262,10 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
         ],
         if (_notice.isNotEmpty) ...[
           const SizedBox(height: 12),
-          InlineNotice(text: _notice, tint: scheme.onSurfaceVariant),
+          Semantics(
+            liveRegion: true,
+            child: InlineNotice(text: _notice, tint: scheme.onSurfaceVariant),
+          ),
         ],
         ExpandVisibility(
           visible: _pinging || _ping != null,
@@ -285,12 +278,18 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        _ServicesHeader(
+          scanning: _scanning,
+          onScan: () => unawaited(_scan()),
+          onAdd: () => unawaited(_addService()),
+        ),
         // The scan block joins the list as Kotlin's `animateItem()` row does,
         // and resizes with `animateContentSize(Motion.slow())`.
         PlacementVisibility(
           visible: _scanning || _ports != null || _scanError.isNotEmpty,
           child: Padding(
-            padding: const EdgeInsets.only(top: 14),
+            padding: EdgeInsets.only(bottom: services.isNotEmpty ? 12 : 4),
             child: AnimatedContentSize(
               child: _ScanResult(
                 scanning: _scanning,
@@ -301,15 +300,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
             ),
           ),
         ),
-        if (addresses.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          SectionLabel(l10n.addresses),
-          generateGroup([for (final value in addresses) _AddressRow(value)]),
-        ],
-        _AgentsSection(node: node, onOpen: widget.onOpenAgents),
-        if (services.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          SectionLabel(l10n.tabServices),
+        if (services.isNotEmpty)
           GroupCard(
             dividerInset: 62,
             children: [
@@ -319,56 +310,345 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
                   muted: !node.online,
                   onPressed: () => unawaited(_openService(service)),
                   trailing: GlyphIcon(
-                    Glyphs2.globe,
-                    size: 18,
-                    color: scheme.onSurfaceVariant.opacity50,
+                    Glyphs.chevronForward,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
             ],
-          ),
-        ],
-        const SizedBox(height: 10),
-        SectionLabel(l10n.details),
-        GroupCard(
-          dividerInset: 16,
-          children: [
-            if ((node.online ? null : node.lastSeenAt) case final seen?)
-              _DetailRow(
-                label: l10n.lastSeenLabel,
-                child: Text(l10n.lastSeen(seen, DateTime.now())),
-              ),
-            if (node.owner.isNotEmpty)
-              _DetailRow(label: l10n.owner, child: Text(node.owner)),
-            if (node.tags.isNotEmpty)
-              _DetailRow(
-                label: l10n.tags,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final tag in node.tags)
-                      TonalChip(
-                        label: tag,
-                        color: scheme.surfaceContainerHigh,
-                        foregroundColor: scheme.onSurfaceVariant,
-                      ),
-                  ],
-                ),
-              ),
-            if (node.expiryAt case final expiry?)
-              _DetailRow(
-                label: l10n.keyExpiry,
-                child: Text(l10n.shortDate(expiry.toLocal())),
-              ),
-            _DetailRow(
-              label: l10n.traffic,
-              child: TrafficLabel(node: node),
+          )
+        else if (!_scanning && _ports == null && _scanError.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+            child: Text(
+              l10n.noServicesNode,
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
             ),
-          ],
+          ),
+        _AgentsSection(node: node, onOpen: widget.onOpenAgents),
+        if (addresses.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SectionLabel(l10n.addresses),
+          generateGroup([for (final value in addresses) _AddressRow(value)]),
+        ],
+        const SizedBox(height: 16),
+        _DetailsCard(
+          node: node,
+          expanded: _detailsExpanded,
+          onToggle: () => setState(() => _detailsExpanded = !_detailsExpanded),
         ),
       ],
     );
     return Reveal(key: ValueKey('node-${node.name}'), child: body);
+  }
+}
+
+class _NodeActionPill extends StatelessWidget {
+  const _NodeActionPill({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.primary = false,
+    this.loading = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool primary;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final enabled = onPressed != null && !loading;
+    final fg = primary ? scheme.onPrimary : scheme.onSurface;
+    final fill = primary
+        ? scheme.primary
+        : scheme.brightness == Brightness.light
+        ? SurfaceLevel.card.colorOf(scheme)
+        : scheme.surfaceContainerHigh;
+    return TapFeedback(
+      onTap: enabled ? onPressed : null,
+      semanticsLabel: label,
+      squish: true,
+      shape: AppShape.full,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        decoration: ShapeDecoration(color: fill, shape: AppShape.full),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (loading) ...[
+              SizedBox.square(
+                dimension: 15,
+                child: ActivityIndicator(size: 15, color: fg),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.subheadline
+                    .of(context, emphasized: primary)
+                    .copyWith(color: fg),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ServicesHeader extends StatelessWidget {
+  const _ServicesHeader({
+    required this.scanning,
+    required this.onScan,
+    required this.onAdd,
+  });
+
+  final bool scanning;
+  final VoidCallback onScan;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = context.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 2, 0, 6),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 2,
+          children: [
+            Text(
+              l10n.tabServices,
+              style: AppTextStyle.subheadline
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+            Wrap(
+              spacing: 4,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _SectionAction(
+                  key: const ValueKey('node-scan-ports'),
+                  label: l10n.scanPorts,
+                  loading: scanning,
+                  onPressed: onScan,
+                ),
+                _SectionAction(
+                  key: const ValueKey('node-add-service'),
+                  label: l10n.addService,
+                  glyph: Glyphs2.plus,
+                  onPressed: onAdd,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionAction extends StatelessWidget {
+  const _SectionAction({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.glyph,
+    this.loading = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final Glyph? glyph;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final enabled = onPressed != null && !loading;
+    final fg = scheme.primary;
+    return TapFeedback(
+      onTap: enabled ? onPressed : null,
+      semanticsLabel: label,
+      shape: AppShape.all(AppCorner.sm),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (loading) ...[
+                SizedBox.square(
+                  dimension: 14,
+                  child: ActivityIndicator(size: 14, color: fg),
+                ),
+                const SizedBox(width: 6),
+              ] else if (glyph != null) ...[
+                GlyphIcon(glyph!, size: 14, color: fg),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.footnote
+                      .of(context, emphasized: true)
+                      .copyWith(color: fg),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailsCard extends StatelessWidget {
+  const _DetailsCard({
+    required this.node,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final NodeItem node;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = context.colorScheme;
+    final rows = <Widget>[
+      if ((node.online ? null : node.lastSeenAt) case final seen?)
+        _DetailRow(
+          label: l10n.lastSeenLabel,
+          child: Text(l10n.lastSeen(seen, DateTime.now())),
+        ),
+      if (node.owner.isNotEmpty)
+        _DetailRow(label: l10n.owner, child: Text(node.owner)),
+      if (node.tags.isNotEmpty)
+        _DetailRow(
+          label: l10n.tags,
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tag in node.tags)
+                TonalChip(
+                  label: tag,
+                  color: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurfaceVariant,
+                ),
+            ],
+          ),
+        ),
+      if (node.expiryAt case final expiry?)
+        _DetailRow(
+          label: l10n.keyExpiry,
+          child: Text(l10n.shortDate(expiry.toLocal())),
+        ),
+      _DetailRow(
+        label: l10n.traffic,
+        child: TrafficLabel(node: node),
+      ),
+    ];
+    return Card(
+      radius: AppCorner.listGroup,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            key: const ValueKey('node-details-toggle'),
+            container: true,
+            button: true,
+            expanded: expanded,
+            label: node.os.isEmpty
+                ? l10n.deviceDetails
+                : '${l10n.deviceDetails}, ${node.os}',
+            onTap: onToggle,
+            excludeSemantics: true,
+            child: TapFeedback(
+              onTap: onToggle,
+              shape: AppShape.all(AppCorner.listGroup),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.deviceDetails,
+                          style: context.listTitleStyle,
+                        ),
+                      ),
+                      if (node.os.isNotEmpty) ...[
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 120),
+                          child: Text(
+                            node.os,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: context.listValueStyle,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      RotatedBox(
+                        quarterTurns: expanded ? 2 : 0,
+                        child: GlyphIcon(
+                          Glyphs.chevronDown,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ExpandVisibility(
+            visible: expanded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final row in rows) ...[
+                  const Padding(
+                    padding: EdgeInsets.only(left: 16),
+                    child: Divider(height: 0.5, thickness: 0.5),
+                  ),
+                  row,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -426,7 +706,11 @@ class _SessionCard extends StatelessWidget {
                 ],
               ),
             ),
-            TextButton(onPressed: onResume, child: Text(l10n.resume)),
+            TextButton(
+              onPressed: onResume,
+              style: ButtonStyle.from(minimumSize: const Size(44, 44)),
+              child: Text(l10n.resume),
+            ),
             IconButton(
               onPressed: onDisconnect,
               icon: const GlyphIcon(Glyphs.close, size: 18),
@@ -560,21 +844,28 @@ class _PingLabel extends StatelessWidget {
       child: Row(
         children: [
           Flexible(
-            child: FadeThrough(
-              child: Text(
-                key: ValueKey(text),
-                text,
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(
-                      color: failed ? scheme.error : scheme.onSurfaceVariant,
-                    ),
+            child: Semantics(
+              liveRegion: true,
+              child: FadeThrough(
+                child: Text(
+                  key: ValueKey(text),
+                  text,
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(
+                        color: failed ? scheme.error : scheme.onSurfaceVariant,
+                      ),
+                ),
               ),
             ),
           ),
           if (failed) ...[
             const SizedBox(width: 8),
-            TextButton(onPressed: onRetry, child: Text(l10n.retry)),
+            TextButton(
+              onPressed: onRetry,
+              style: ButtonStyle.from(minimumSize: const Size(44, 44)),
+              child: Text(l10n.retry),
+            ),
           ],
         ],
       ),

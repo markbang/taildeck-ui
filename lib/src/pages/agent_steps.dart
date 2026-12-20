@@ -241,39 +241,43 @@ class _StepsBlockState extends State<StepsBlock> {
           onTap: _toggle,
           child: TapFeedback(
             onTap: _toggle,
+            excludeFromSemantics: true,
             shape: AppShape.all(AppCorner.sm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: running != null
-                        ? const ActivityIndicator(size: 16)
-                        : GlyphIcon(
-                            Glyphs2.checklist,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.caption1
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.onSurfaceVariant),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: running != null
+                          ? const ActivityIndicator(size: 16)
+                          : GlyphIcon(
+                              Glyphs2.checklist,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
                     ),
-                  ),
-                  RotatingChevron(
-                    open: _open,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.caption1
+                            .of(context, emphasized: true)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    RotatingChevron(
+                      open: _open,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
