@@ -733,6 +733,13 @@ class TaildeckBackend extends ChangeNotifier {
     return SshSession(bridge, id);
   }
 
+  NodeItem? peerForHost(String host) {
+    if (host.isEmpty) return null;
+    return _peers
+        .where((p) => p.name == host || p.dns == host || p.ips.contains(host))
+        .firstOrNull;
+  }
+
   /// Use the existing status ticks for a short burst of discovery, never a
   /// keepalive. The relay remains usable even if no disco reply arrives.
   Future<void> _probeHerdrPath() async {
@@ -743,14 +750,7 @@ class TaildeckBackend extends ChangeNotifier {
         (!herdr.ready && herdr.link != HerdrLink.connecting)) {
       return;
     }
-    final peer = _peers
-        .where(
-          (p) =>
-              p.name == herdr.node ||
-              p.dns == herdr.node ||
-              p.ips.contains(herdr.node),
-        )
-        .firstOrNull;
+    final peer = peerForHost(herdr.node);
     if (peer == null || !peer.online || peer.ip.isEmpty) return;
     if (peer.direct) {
       _herdrProbes = 0;

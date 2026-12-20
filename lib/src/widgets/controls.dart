@@ -182,6 +182,7 @@ class LoadingButton extends StatelessWidget {
       alignment: AlignmentDirectional.centerEnd,
       widthFactor: 1,
       child: Semantics(
+        container: true,
         button: true,
         label: label,
         value: loading ? l10n.pleaseWait : null,
@@ -212,6 +213,26 @@ class LoadingButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Unlike a pressable Card, the group itself is not a disabled button.
+class GroupSurface extends StatelessWidget {
+  const GroupSurface({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = context.raisedSurfaceLevel;
+    return SurfaceScope(
+      level: level,
+      child: Surface(
+        shape: AppShape.all(AppCorner.listGroup),
+        color: level.colorOf(context.colorScheme),
+        child: child,
       ),
     );
   }
@@ -310,9 +331,7 @@ class _AnimatedGroupCardState extends State<AnimatedGroupCard>
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      radius: AppCorner.listGroup,
-      padding: EdgeInsets.zero,
+    return GroupSurface(
       child: ClipRSuperellipse(
         borderRadius: AppRadius.all(AppCorner.listGroup),
         child: Column(

@@ -67,8 +67,9 @@ prism_ui's surfaces and stroke-icon engine:
   SVG drawn by `flutter_svg`; cached on the device, revalidated by ETag, 7-day soft expiry, a Settings toggle and
   "Refresh icons". A row without an icon keeps its initial
 - **Agents (herdr)** — on Android/Linux the list, states and transcripts come from a real herdr server on a node,
-  over the same SSH connection as the terminal: sections by workspace, state pills (Working / Blocked / Idle / Done),
-  the pane's title and `kind · pane`, a connection card that explains `HERDR_NOT_INSTALLED` / `HERDR_NOT_RUNNING`,
+  over SSH. The route shows the local device, direct path or relay region, and target when the peer has an active path.
+  Connecting to herdr and loading the list are separate states. Rows show the workspace, task, status and pane,
+  with a connection card that explains `HERDR_NOT_INSTALLED` / `HERDR_NOT_RUNNING`,
   and a chat page with the agent's transcript, a prompt box, restart and `/model` switching. The web preview keeps
   the demo list, and "New agent" really starts an agent (`workspace.create` + `agent.start`) when connected
 - **Navigation matches FlClash** — same prism_ui shell: `PageView` + `KeepScope` (pages keep their scroll state and
@@ -113,7 +114,8 @@ Preview params: `/?tab=1` (services), `/?tab=2` (agents), `/?tab=3` (settings), 
 `/?theme=light`, `/?nav=docked` (docked bottom bar instead of the floating dock), `/?anim=fade`,
 `/?login=1` (sign-in), `/?login=waiting` (device approval pending), `/?preview=1` (signed-in shell without a
 node), `/?ssh=devbox` (terminal), `/?lang=zh`,
-`/?ssh=demo` (native libghostty-vt demo session), `/?favicons=demo` (two bundled icons in the services list),
+`/?ssh=demo` (native libghostty-vt demo session), `/?favicons=demo` (two bundled service icons, enabled by default on web),
+`/?tab=2&herdr=timeout` (herdr timeout over a relay), `/?tab=2&herdr=direct` (direct path),
 `/?chat=w1:p1` (a pane's chat on the native build; without a herdr connection it shows the real error state),
 `/?chat=w1:p1&status=working` (the same chat with the agent busy, so the prompt queue shows),
 `/?chat=w1:p1&queue=first%20prompt|second` (prompts that start out queued),

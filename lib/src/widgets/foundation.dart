@@ -271,9 +271,7 @@ class GroupCard extends StatelessWidget {
               child: header!,
             ),
           ),
-        Card(
-          radius: AppCorner.listGroup,
-          padding: EdgeInsets.zero,
+        GroupSurface(
           child: ClipRSuperellipse(
             borderRadius: AppRadius.all(AppCorner.listGroup),
             child: Column(
@@ -441,6 +439,14 @@ class NodeBadge extends StatelessWidget {
   }
 }
 
+extension NodePathLabel on NodeItem {
+  String pathLabel(AppLocalizations l10n) {
+    if (!online) return l10n.offline;
+    if (direct) return l10n.direct;
+    return relay == null ? l10n.online : l10n.relay(relay);
+  }
+}
+
 class PathBadge extends StatelessWidget {
   const PathBadge({super.key, required this.node});
 
@@ -450,14 +456,12 @@ class PathBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final (label, tint) = switch (node) {
-      NodeItem(online: false) => (l10n.offline, scheme.onSurfaceVariant),
-      NodeItem(direct: true) => (l10n.direct, scheme.primary),
-      NodeItem(relay: final region?) => (
-        l10n.relay(region),
-        scheme.onSurfaceVariant,
-      ),
-      _ => (l10n.online, scheme.success),
+    final label = node.pathLabel(l10n);
+    final tint = switch (node) {
+      NodeItem(online: false) => scheme.onSurfaceVariant,
+      NodeItem(direct: true) => scheme.primary,
+      NodeItem(relay: null) => scheme.success,
+      _ => scheme.onSurfaceVariant,
     };
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 116),

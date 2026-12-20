@@ -91,6 +91,7 @@ class PageBar extends StatelessWidget {
                                   scale: _titleScale(compact),
                                   alignment: AlignmentDirectional.centerStart,
                                   child: Semantics(
+                                    container: true,
                                     header: compact < 0.5,
                                     child: Text(
                                       title,
@@ -105,6 +106,7 @@ class PageBar extends StatelessWidget {
                               Opacity(
                                 opacity: _compactAlpha(compact),
                                 child: Semantics(
+                                  container: true,
                                   header: compact >= 0.5,
                                   child: Text(
                                     title,

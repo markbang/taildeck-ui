@@ -150,6 +150,46 @@ void main() {
     expect(copied, [ip, ipv6]);
   });
 
+  testWidgets('node detail separates the path from herdr and its target', (
+    tester,
+  ) async {
+    final bridge = FakeBridge()
+      ..statusReply = {
+        ...FakeBridge.readyStatus,
+        'peers': [
+          {
+            'name': 'bangwu',
+            'ips': ['100.64.0.2'],
+            'online': true,
+            'active': true,
+            'relay': 'tok',
+            'os': 'linux',
+          },
+        ],
+      };
+    final backend = failedHerdrBackend(bridge);
+    addTearDown(backend.dispose);
+    await backend.init();
+    await _shell(tester, backend);
+    await tester.tap(find.text('bangwu').last);
+    await pumpFrames(tester, const Duration(milliseconds: 800));
+    expect(find.text('Linux · Relay · tok'), findsOneWidget);
+    final gate = bridge.herdrGate = Completer<void>();
+    final dial = backend.connectHerdr(node: '100.64.0.2', user: 'root');
+    await tester.pump();
+    expect(find.text('Connecting to herdr…'), findsOneWidget);
+    bridge.herdrError = 'connect timed out';
+    gate.complete();
+    await dial;
+    await tester.pump();
+    expect(find.text('Connection to herdr timed out'), findsOneWidget);
+    bridge.herdrError = '';
+    await backend.connectHerdr(node: 'other', user: 'root');
+    await tester.pump();
+    expect(find.text('Connected to herdr · other'), findsOneWidget);
+    expect(find.text('No agents yet'), findsNothing);
+  });
+
   testWidgets('node detail follows its stable id and leaves when removed', (
     tester,
   ) async {
