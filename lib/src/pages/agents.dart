@@ -18,6 +18,7 @@ import '../ssh_identities.dart';
 import '../widgets/controls.dart';
 import '../widgets/entry_row.dart';
 import '../widgets/foundation.dart';
+import '../widgets/herdr_route.dart';
 import '../widgets/net_loading.dart';
 import '../widgets/select_row.dart';
 import '../widgets/shape_badge.dart';
@@ -148,41 +149,51 @@ class _AgentsPageState extends State<AgentsPage> {
           _loggedPhase = phase;
           debugPrint('taildeck agents: ${phase.name}');
         }
-        return Stack(
+        final node = herdr.node.isEmpty
+            ? backend.herdrAttempt.node
+            : herdr.node;
+        final local = backend.self;
+        final peer = backend.peerForHost(node);
+        final route =
+            phase != AgentsPhase.tailnet &&
+            phase != AgentsPhase.setup &&
+            local != null &&
+            peer != null &&
+            peer.online &&
+            (peer.direct || peer.relay != null);
+        return PageBody(
+          title: l10n.agentsTitle,
+          subtitle: switch (phase) {
+            AgentsPhase.tailnet || AgentsPhase.setup => null,
+            AgentsPhase.connecting when !herdr.ready => null,
+            AgentsPhase.failed when herdr.failure == HerdrFailure.unknownHost =>
+              null,
+            _ when route => herdr.ready ? l10n.herdrConnected : null,
+            _ => 'herdr · $node',
+          },
+          trailing: phase == AgentsPhase.ready
+              ? _newAgentButton(l10n, () => unawaited(_addAgent(herdr)))
+              : null,
+          onRefresh: phase == AgentsPhase.ready ? herdr.refresh : null,
           children: [
-            PageBody(
-              title: l10n.agentsTitle,
-              subtitle: herdr.node.isEmpty ? 'herdr' : 'herdr · ${herdr.node}',
-              onRefresh: phase == AgentsPhase.ready ? herdr.refresh : null,
-              // The new-agent button floats at the foot; its rows stop above it.
-              bottomExtra: 64,
-              children: [
-                if (_notice.isNotEmpty) ...[
-                  InlineNotice(
-                    text: _notice,
-                    tint: context.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                // Opening the tab starts the switcher over: a transition
-                // frozen while another tab was up would fade its old phase in.
-                ScaleFadeSwitcher(
-                  key: ValueKey(_live),
-                  child: KeyedSubtree(
-                    key: ValueKey(_phaseKey(phase, herdr)),
-                    child: _body(context, l10n, backend, herdr, phase),
-                  ),
-                ),
-              ],
-            ),
-            PositionedDirectional(
-              end: 20,
-              bottom: context.bottomInset + 20,
-              child: _NewAgentFab(
-                visible: phase == AgentsPhase.ready,
-                loading: _loadingWorkspaces,
-                label: l10n.newAgent,
-                onPressed: () => unawaited(_addAgent(herdr)),
+            if (route) ...[
+              HerdrRoute(local: local, peer: peer),
+              const SizedBox(height: 12),
+            ],
+            if (_notice.isNotEmpty) ...[
+              InlineNotice(
+                text: _notice,
+                tint: context.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 14),
+            ],
+            // Opening the tab starts the switcher over: a transition
+            // frozen while another tab was up would fade its old phase in.
+            ScaleFadeSwitcher(
+              key: ValueKey(_live),
+              child: KeyedSubtree(
+                key: ValueKey(_phaseKey(phase, herdr)),
+                child: _body(context, l10n, backend, herdr, phase, route),
               ),
             ),
           ],
@@ -190,6 +201,15 @@ class _AgentsPageState extends State<AgentsPage> {
       },
     );
   }
+
+  Widget _newAgentButton(AppLocalizations l10n, VoidCallback onPressed) =>
+      LoadingButton(
+        key: const ValueKey('herdr-new-agent'),
+        label: l10n.newAgent,
+        glyph: Glyphs2.plus,
+        loading: _loadingWorkspaces,
+        onPressed: onPressed,
+      );
 
   /// What the page shows: the node comes up first, then herdr, and only a
   /// real failure gets an error.
@@ -250,14 +270,19 @@ class _AgentsPageState extends State<AgentsPage> {
     TaildeckBackend backend,
     HerdrController herdr,
     AgentsPhase phase,
+    bool route,
   ) {
-    final node = herdr.node.isEmpty ? backend.herdrTarget.node : herdr.node;
+    final node = herdr.node.isEmpty ? backend.herdrAttempt.node : herdr.node;
     switch (phase) {
       case AgentsPhase.tailnet:
         return const TailnetStatus();
       case AgentsPhase.connecting:
-        return NetLoading(
-          title: herdr.ready ? l10n.pleaseWait : l10n.herdrConnecting(node),
+        return _ConnectionProgress(
+          herdr.ready
+              ? l10n.herdrLoadingAgents
+              : route
+              ? l10n.herdrDialing
+              : l10n.herdrConnecting(node),
         );
       case AgentsPhase.failed:
       case AgentsPhase.idle:
@@ -317,17 +342,14 @@ class _AgentsPageState extends State<AgentsPage> {
                   key: ValueKey('agents-card-${group.section}'),
                   index: index,
                   child: AnimatedGroupCard(
-                    dividerInset: 56,
+                    dividerInset: 64,
                     children: [
                       for (final agent in group.items)
-                        RowSemantics(
+                        _AgentRow(
                           key: ValueKey(agent.paneId),
-                          label: _liveAgentLabel(context, l10n, agent),
+                          agent: agent,
+                          showProject: group.section == 'Needs you',
                           onTap: () => _openAgent(herdr, agent),
-                          child: _LiveAgentRow(
-                            agent: agent,
-                            onTap: () => _openAgent(herdr, agent),
-                          ),
                         ),
                     ],
                   ),
@@ -341,93 +363,101 @@ class _AgentsPageState extends State<AgentsPage> {
 
   Widget _demoPage(AppLocalizations l10n, TaildeckBackend backend) {
     final scheme = context.colorScheme;
-    // `?tab=2&herdr=tailnet|connecting|error|connect` previews the startup
-    // states on the web build, which has no node behind it.
     final preview = _previewRetried ? '' : previewParam('herdr') ?? '';
-    if (preview == 'tailnet' || preview == 'connecting' || preview == 'error') {
+    final peer = demoPeers.firstWhere(
+      (p) => p.name == (preview == 'direct' ? 'nas' : 'devbox'),
+    );
+    if (preview == 'tailnet' ||
+        preview == 'connecting' ||
+        preview == 'error' ||
+        preview == 'timeout') {
       return PageBody(
         title: l10n.agentsTitle,
-        subtitle: preview == 'error' ? 'herdr · bangwu' : 'herdr · devbox',
-        bottomExtra: 64,
+        subtitle: l10n.demo,
         children: [
           if (preview == 'tailnet')
             NetLoading(
               title: l10n.tailnetWaiting,
               caption: l10n.tailnetWaitingBody,
             )
-          else if (preview == 'connecting')
-            NetLoading(title: l10n.herdrConnecting('devbox'))
           else ...[
-            _HerdrMessageCard(
-              message: l10n.herdrErrorNoHost('bangwu'),
-              actionLabel: l10n.herdrRetry,
-              onAction: () => setState(() => _previewRetried = true),
-            ),
-            const SizedBox(height: 12),
-            _HerdrSettingsSection(backend: backend, preview: true),
+            if (preview != 'error') ...[
+              HerdrRoute(local: demoSelfNode, peer: peer),
+              const SizedBox(height: 12),
+            ],
+            if (preview == 'connecting')
+              _ConnectionProgress(l10n.herdrDialing)
+            else
+              _HerdrSettingsSection(
+                backend: backend,
+                preview: true,
+                target: (
+                  node: preview == 'timeout' ? peer.name : 'bangwu',
+                  user: 'root',
+                  port: 22,
+                  auth: 'tailscale',
+                  identity: '',
+                ),
+                message: preview == 'timeout'
+                    ? l10n.herdrErrorTimeout
+                    : l10n.herdrErrorNoHost('bangwu'),
+                actionLabel: l10n.herdrRetry,
+                onRetry: () => setState(() => _previewRetried = true),
+              ),
           ],
         ],
       );
     }
     final connect = preview == 'connect';
-    return Stack(
+    return PageBody(
+      title: l10n.agentsTitle,
+      subtitle: 'herdr · ${l10n.demo}',
+      trailing: _newAgentButton(l10n, () => unawaited(_addDemoAgent())),
       children: [
-        PageBody(
-          title: l10n.agentsTitle,
-          subtitle: 'herdr · devbox',
-          bottomExtra: 64,
-          children: [
-            InlineNotice(
-              text: l10n.herdrNeedsBackend,
-              tint: scheme.onSurfaceVariant,
+        if (!connect) HerdrRoute(local: demoSelfNode, peer: peer),
+        if (_notice.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          InlineNotice(text: _notice, tint: scheme.onSurfaceVariant),
+        ],
+        if (connect) ...[
+          const SizedBox(height: 14),
+          _HerdrConnectCard(backend: backend, preview: true),
+        ],
+        const SizedBox(height: 6),
+        for (final (index, group) in _demo.indexed) ...[
+          Reveal(
+            key: ValueKey('demo-heading-${group.section}'),
+            index: index,
+            child: SectionLabel(
+              group.section == 'Needs you' ? l10n.needsYou : group.section,
             ),
-            if (_notice.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              InlineNotice(text: _notice, tint: scheme.onSurfaceVariant),
-            ],
-            if (connect) ...[
-              const SizedBox(height: 14),
-              _HerdrConnectCard(backend: backend, preview: true),
-            ],
-            const SizedBox(height: 6),
-            for (final (index, group) in _demo.indexed) ...[
-              Reveal(
-                key: ValueKey('demo-heading-${group.section}'),
-                index: index,
-                child: SectionLabel(
-                  group.section == 'Needs you' ? l10n.needsYou : group.section,
-                ),
-              ),
-              Reveal(
-                key: ValueKey('demo-card-${group.section}'),
-                index: index,
-                child: AnimatedGroupCard(
-                  dividerInset: 56,
-                  children: [
-                    for (final agent in group.items)
-                      RowSemantics(
-                        key: ValueKey(
-                          '${agent.project}/${agent.name}/${agent.task}',
-                        ),
-                        label: _demoAgentLabel(l10n, agent),
-                        child: _DemoAgentRow(agent: agent),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-          ],
-        ),
-        PositionedDirectional(
-          end: 20,
-          bottom: context.bottomInset + 20,
-          child: _NewAgentFab(
-            visible: true,
-            label: l10n.newAgent,
-            onPressed: () => unawaited(_addDemoAgent()),
           ),
-        ),
+          Reveal(
+            key: ValueKey('demo-card-${group.section}'),
+            index: index,
+            child: AnimatedGroupCard(
+              dividerInset: 64,
+              children: [
+                for (final agent in group.items)
+                  _AgentRow(
+                    key: ObjectKey(agent),
+                    showProject: group.section == 'Needs you',
+                    agent: HerdrAgent(
+                      paneId: agent.window,
+                      kind: agent.name,
+                      label: agent.name,
+                      workspace: agent.project,
+                      status: HerdrStatus.of(agent.state.name),
+                      title: agent.demoTask == null
+                          ? agent.task
+                          : demoTaskText(agent.demoTask, zh: l10n.isZh),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
       ],
     );
   }
@@ -483,75 +513,28 @@ BlobShape _liveShape(HerdrStatus status) => switch (status) {
   HerdrStatus.idle || HerdrStatus.unknown => BlobShape.cookie4,
 };
 
-BlobShape _demoShape(DemoAgentState state) => switch (state) {
-  DemoAgentState.working => BlobShape.cookie9,
-  DemoAgentState.done => BlobShape.cookie6,
-  DemoAgentState.idle => BlobShape.cookie4,
-};
+class _ConnectionProgress extends StatelessWidget {
+  const _ConnectionProgress(this.message);
 
-/// The herdr action: fades and expands in once herdr is ready, as the Kotlin
-/// page's `SmallExtendedFloatingActionButton` does.
-class _NewAgentFab extends StatelessWidget {
-  const _NewAgentFab({
-    required this.visible,
-    this.loading = false,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final bool visible;
-  final bool loading;
-  final String label;
-  final VoidCallback onPressed;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    return MotionVisibility(
-      visible: visible,
-      scaleFrom: 0.8,
-      expand: true,
-      alignment: AlignmentDirectional.bottomEnd,
-      child: TapFeedback(
-        onTap: loading ? null : onPressed,
-        shape: AppShape.full,
-        child: Semantics(
-          button: true,
-          label: label,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 18, 12),
-            decoration: ShapeDecoration(
-              color: scheme.primaryContainer,
-              shape: AppShape.full,
-              shadows: [
-                BoxShadow(
-                  color: scheme.shadow.withValues(alpha: 0.18),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (loading)
-                  ActivityIndicator(size: 18, color: scheme.onPrimaryContainer)
-                else
-                  GlyphIcon(
-                    Glyphs2.plus,
-                    size: 18,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: AppTextStyle.body
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.onPrimaryContainer),
-                ),
-              ],
-            ),
-          ),
+    return Semantics(
+      identifier: 'herdr-progress',
+      liveRegion: true,
+      container: true,
+      label: message,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 12,
+          children: [
+            ActivityIndicator(size: 20),
+            Flexible(child: Text(message, style: context.listSubtitleStyle)),
+          ],
         ),
       ),
     );
@@ -570,186 +553,88 @@ class _NewAgentFab extends StatelessWidget {
   };
 }
 
-String _liveAgentLabel(
-  BuildContext context,
-  AppLocalizations l10n,
-  HerdrAgent agent,
-) => l10n.agentSemantics(
-  agent.workspace.isEmpty ? 'herdr' : agent.workspace,
-  agent.kind,
-  _statusOf(context, agent.status).$1,
-);
-
-String _demoAgentLabel(AppLocalizations l10n, DemoAgent agent) =>
-    l10n.agentSemantics(agent.project, agent.name, switch (agent.state) {
-      DemoAgentState.working => l10n.working,
-      DemoAgentState.idle => l10n.idle,
-      DemoAgentState.done => l10n.done,
-    });
-
-/// Name, status, task and pane of one live agent.
-class _LiveAgentRow extends StatelessWidget {
-  const _LiveAgentRow({required this.agent, required this.onTap});
+class _AgentRow extends StatelessWidget {
+  const _AgentRow({
+    super.key,
+    required this.agent,
+    required this.showProject,
+    this.onTap,
+  });
 
   final HerdrAgent agent;
-  final VoidCallback onTap;
+  final bool showProject;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final (label, tint) = _statusOf(context, agent.status);
-    final scheme = context.colorScheme;
-    final detail = agent.title.isNotEmpty ? agent.title : agent.cwd;
-    return TapFeedback(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ShapeBadge(
-              shape: _liveShape(agent.status),
-              color: tint.withValues(alpha: 0.14),
-              size: 34,
-              spin: agent.status == HerdrStatus.working,
-              child: Text(
-                agent.label.characters.first.toUpperCase(),
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(color: tint),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          agent.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.body.of(
-                            context,
-                            emphasized: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      StatusPill(
-                        label: label,
-                        tint: tint,
-                        dot: true,
-                        pulse:
-                            agent.status == HerdrStatus.working ||
-                            agent.status == HerdrStatus.blocked,
-                      ),
-                    ],
-                  ),
-                  if (detail.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.listSubtitleStyle,
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      '${agent.kind} · ${agent.paneId}',
-                      style: context.listCaptionStyle,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            GlyphIcon(
-              Glyphs.chevronForward,
-              size: 14,
-              color: scheme.onSurfaceVariant.opacity50,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DemoAgentRow extends StatelessWidget {
-  const _DemoAgentRow({required this.agent});
-
-  final DemoAgent agent;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final (label, tint) = switch (agent.state) {
-      DemoAgentState.working => (l10n.working, scheme.primary),
-      DemoAgentState.idle => (l10n.idle, scheme.onSurfaceVariant),
-      DemoAgentState.done => (l10n.done, scheme.success),
-    };
-    final task = agent.demoTask == null
-        ? agent.task
-        : demoTaskText(agent.demoTask, zh: l10n.isZh);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    final (label, tint) = _statusOf(context, agent.status);
+    final detail = agent.title.isNotEmpty ? agent.title : agent.cwd;
+    final project = agent.workspace.isEmpty ? 'herdr' : agent.workspace;
+    final meta = [
+      if (showProject) project,
+      if (agent.kind != agent.label) agent.kind,
+      agent.paneId,
+    ].join(' · ');
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
         children: [
           ShapeBadge(
-            shape: _demoShape(agent.state),
+            shape: _liveShape(agent.status),
             color: tint.withValues(alpha: 0.14),
-            size: 34,
-            spin: agent.state == DemoAgentState.working,
+            size: 36,
+            spin: agent.status == HerdrStatus.working,
             child: Text(
-              agent.name.characters.first.toUpperCase(),
+              agent.label.characters.first.toUpperCase(),
               style: AppTextStyle.subheadline
                   .of(context, emphasized: true)
                   .copyWith(color: tint),
             ),
           ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
               children: [
                 Row(
+                  spacing: 8,
                   children: [
-                    Text(
-                      agent.name,
-                      style: AppTextStyle.body.of(context, emphasized: true),
+                    Expanded(
+                      child: Text(
+                        agent.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.body.of(context, emphasized: true),
+                      ),
                     ),
-                    const SizedBox(width: 6),
-                    StatusPill(label: label, tint: tint, dot: true),
+                    StatusPill(label: label, tint: tint),
                   ],
                 ),
-                if (task.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      task,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.listSubtitleStyle,
-                    ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.listSubtitleStyle,
                   ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    '${agent.project} · ${agent.window}',
-                    style: context.listCaptionStyle,
-                  ),
-                ),
+                Text(meta, style: context.listCaptionStyle),
               ],
             ),
           ),
         ],
       ),
+    );
+    return RowSemantics(
+      label: [
+        l10n.agentSemantics(project, agent.label, label),
+        if (agent.kind != agent.label) agent.kind,
+        if (detail.isNotEmpty) detail,
+        agent.paneId,
+      ].join(l10n.isZh ? '，' : ', '),
+      onTap: onTap,
+      child: onTap == null ? row : TapFeedback(onTap: onTap, child: row),
     );
   }
 }
@@ -771,27 +656,29 @@ class _HerdrMessageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      radius: AppCorner.xl,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            liveRegion: true,
-            child: Text(message, style: AppTextStyle.subheadline.of(context)),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: LoadingButton(
-              label: actionLabel,
-              glyph: Glyphs2.refresh,
-              loading: loading,
-              onPressed: onAction,
+    return GroupSurface(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(message, style: AppTextStyle.subheadline.of(context)),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LoadingButton(
+                key: const ValueKey('herdr-retry'),
+                label: actionLabel,
+                glyph: Glyphs2.refresh,
+                loading: loading,
+                onPressed: onAction,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -854,7 +741,6 @@ class _HerdrSettingsSectionState extends State<_HerdrSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final target = widget.target ?? widget.backend.herdrTarget;
     final label = _open
         ? l10n.herdrHideConnectionSettings
         : l10n.herdrConnectionSettings;
@@ -867,18 +753,25 @@ class _HerdrSettingsSectionState extends State<_HerdrSettingsSection> {
             actionLabel: widget.actionLabel!,
             onAction: _busy ? null : _retry,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
         ],
         if (widget.showToggle)
-          RowSemantics(
+          Semantics(
+            identifier: 'herdr-settings',
+            expanded: _open,
+            container: true,
+            button: true,
+            enabled: !_busy,
+            excludeSemantics: true,
             label: label,
             onTap: _busy ? null : _toggle,
             child: TapFeedback(
+              shape: AppShape.all(AppCorner.md),
               onTap: _busy ? null : _toggle,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 10,
+                  horizontal: 8,
+                  vertical: 14,
                 ),
                 child: Row(
                   children: [
@@ -898,9 +791,7 @@ class _HerdrSettingsSectionState extends State<_HerdrSettingsSection> {
                             ),
                       ),
                     ),
-                    if (target.node.isNotEmpty && !_open)
-                      Text(target.node, style: context.listCaptionStyle),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     GlyphIcon(
                       _open ? Glyphs2.arrowUp : Glyphs2.arrowDown,
                       size: 12,
@@ -1094,6 +985,10 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
     widget.onBusyChanged?.call(true);
     _password.clear();
     try {
+      if (widget.preview) {
+        setState(() => _error = l10n.herdrNeedsBackend);
+        return;
+      }
       await widget.backend.connectHerdr(
         node: node,
         user: _user.text.trim(),
@@ -1135,21 +1030,9 @@ class _HerdrConnectCardState extends State<_HerdrConnectCard> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.herdrConnectTitle,
-                style: AppTextStyle.body.of(context, emphasized: true),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.herdrConnectBody,
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
+          child: Text(
+            l10n.herdrConnectTitle,
+            style: AppTextStyle.body.of(context, emphasized: true),
           ),
         ),
         generateGroup([

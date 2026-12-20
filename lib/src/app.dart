@@ -26,10 +26,9 @@ class _TaildeckAppState extends State<TaildeckApp> with WidgetsBindingObserver {
   final backend = TaildeckBackend();
   final services = ServiceStore.open();
 
-  /// `?favicons=demo` draws bundled icons instead of asking a node, so the
-  /// preview can show the loaded state without a tailnet.
+  /// Use the bundled service artwork on the web, never contact demo hosts.
   late final favicons = FaviconsController(
-    fetch: demoData && previewParam('favicons') == 'demo'
+    fetch: demoData && (kIsWeb || previewParam('favicons') == 'demo')
         ? demoFavicon
         : (service) => backend.favicon(service),
   );

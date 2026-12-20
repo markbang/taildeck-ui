@@ -7,6 +7,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../backend.dart';
 import '../data.dart';
+import '../demo/demo.dart' show demoData;
 import '../l10n.dart';
 import '../glyphs.dart';
 import '../herdr.dart';
@@ -222,7 +223,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
     ];
     final body = PageBody(
       title: node.name,
-      subtitle: '${node.os} · ${node.online ? l10n.online : l10n.offline}',
+      subtitle: '${node.os} · ${node.pathLabel(l10n)}',
       onBack: widget.onBack,
       trailing: IconButton(
         onPressed: () => unawaited(_addService()),
@@ -305,7 +306,7 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
           SectionLabel(l10n.addresses),
           generateGroup([for (final value in addresses) _AddressRow(value)]),
         ],
-        _AgentsSection(node: node.name, onOpen: widget.onOpenAgents),
+        _AgentsSection(node: node, onOpen: widget.onOpenAgents),
         if (services.isNotEmpty) ...[
           const SizedBox(height: 10),
           SectionLabel(l10n.tabServices),
@@ -331,10 +332,6 @@ class _NodeDetailPageState extends State<NodeDetailPage> {
         GroupCard(
           dividerInset: 16,
           children: [
-            _DetailRow(
-              label: l10n.connection,
-              child: PathBadge(node: node),
-            ),
             if ((node.online ? null : node.lastSeenAt) case final seen?)
               _DetailRow(
                 label: l10n.lastSeenLabel,
@@ -693,34 +690,55 @@ class _DetailRow extends StatelessWidget {
 class _AgentsSection extends StatelessWidget {
   const _AgentsSection({required this.node, required this.onOpen});
 
-  final String node;
+  final NodeItem node;
   final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final herdr = BackendScope.of(context).herdr;
+    final backend = BackendScope.of(context);
+    final herdr = backend.herdr;
     if (herdr == null) {
-      return _AgentsCard(summary: l10n.herdrNotConnected, onOpen: onOpen);
+      return _AgentsCard(
+        summary: demoData ? 'herdr · ${l10n.demo}' : l10n.herdrNeedsBackend,
+        onOpen: onOpen,
+      );
     }
     return ListenableBuilder(
       listenable: herdr,
       builder: (context, _) {
-        final agents = herdr.ready && herdr.node == node
-            ? herdr.agents
-            : const <HerdrAgent>[];
+        final target = herdr.node.isEmpty
+            ? backend.herdrAttempt.node
+            : herdr.node;
+        final matches =
+            target == node.name || backend.peerForHost(target) == node;
+        final summary = switch (herdr.link) {
+          _ when !matches =>
+            herdr.ready
+                ? '${l10n.herdrConnected} · $target'
+                : l10n.herdrNotConnected,
+          HerdrLink.connecting => l10n.herdrDialing,
+          HerdrLink.failed || HerdrLink.notInstalled || HerdrLink.notRunning =>
+            herdr.failure == HerdrFailure.timeout
+                ? l10n.herdrTimedOut
+                : l10n.herdrFailure(target, herdr.failure),
+          HerdrLink.ready when herdr.agentsLoadFailed =>
+            l10n.herdrAgentsLoadFailed,
+          HerdrLink.ready when !herdr.agentsLoaded => l10n.herdrLoadingAgents,
+          HerdrLink.ready when herdr.agents.isEmpty => l10n.herdrNoAgents,
+          HerdrLink.ready => null,
+          _ => l10n.herdrNotConnected,
+        };
+        if (summary != null) {
+          return _AgentsCard(summary: summary, onOpen: onOpen);
+        }
+        final agents = herdr.agents;
         final blocked = agents
             .where((a) => a.status == HerdrStatus.blocked)
             .length;
         final working = agents
             .where((a) => a.status == HerdrStatus.working)
             .length;
-        if (agents.isEmpty) {
-          return _AgentsCard(
-            summary: herdr.ready ? l10n.herdrNoAgents : l10n.herdrNotConnected,
-            onOpen: onOpen,
-          );
-        }
         return _AgentsCard(
           summary: [
             l10n.agentsCount(agents.length),
@@ -760,29 +778,34 @@ class _AgentsCard extends StatelessWidget {
         : scheme.primary;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Card(
-        onPressed: onOpen,
-        padding: EdgeInsets.zero,
-        radius: AppCorner.listGroup,
-        child: ListRow(
-          leading: ShapeBadge(
-            shape: blocked ? BlobShape.softBurst : BlobShape.cookie9,
-            color: tint.withValues(alpha: 0.14),
-            size: 38,
-            spin: working,
-            child: GlyphIcon(Glyphs2.agents, size: 20, color: tint),
-          ),
-          title: Text(l10n.agentsTitle),
-          subtitle: Text(
-            summary,
-            style: context.listCaptionStyle.copyWith(
-              color: blocked ? tint : null,
+      child: RowSemantics(
+        key: const ValueKey('node-agents'),
+        label: '${l10n.agentsTitle}, $summary',
+        onTap: onOpen,
+        child: Card(
+          onPressed: onOpen,
+          padding: EdgeInsets.zero,
+          radius: AppCorner.listGroup,
+          child: ListRow(
+            leading: ShapeBadge(
+              shape: blocked ? BlobShape.softBurst : BlobShape.cookie9,
+              color: tint.withValues(alpha: 0.14),
+              size: 38,
+              spin: working,
+              child: GlyphIcon(Glyphs2.agents, size: 20, color: tint),
             ),
-          ),
-          trailing: GlyphIcon(
-            Glyphs.chevronForward,
-            size: 16,
-            color: scheme.onSurfaceVariant,
+            title: Text(l10n.agentsTitle),
+            subtitle: Text(
+              summary,
+              style: context.listCaptionStyle.copyWith(
+                color: blocked ? tint : null,
+              ),
+            ),
+            trailing: GlyphIcon(
+              Glyphs.chevronForward,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),

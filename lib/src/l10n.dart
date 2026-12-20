@@ -233,9 +233,10 @@ class AppLocalizations implements UiLocalizations {
 
   String get blocked => _zh ? '待确认' : 'Blocked';
   String get herdrConnectTitle => _zh ? '连接 herdr' : 'Connect herdr';
-  String get herdrConnectBody => _zh
-      ? 'herdr 在节点上通过 SSH 提供代理列表、会话记录和发送消息。'
-      : 'herdr serves agents, transcripts and prompts over SSH on the node.';
+  String get herdrConnected => _zh ? 'herdr 已连接' : 'Connected to herdr';
+  String get herdrLoadingAgents => _zh ? '正在读取代理列表…' : 'Loading agents…';
+  String get herdrDialing => _zh ? '正在连接 herdr…' : 'Connecting to herdr…';
+  String get herdrTimedOut => _zh ? '连接 herdr 超时' : 'Connection to herdr timed out';
   String get herdrNotInstalled =>
       _zh ? '这个节点上没有安装 herdr。' : 'herdr is not installed on this node.';
   String get herdrNotRunning => _zh
@@ -245,12 +246,10 @@ class AppLocalizations implements UiLocalizations {
       _zh ? '尚未连接 herdr。' : 'Not connected to herdr.';
   String get herdrDropped =>
       _zh ? 'herdr 连接已断开。' : 'The herdr connection closed.';
-  String get herdrNoAgents => _zh
-      ? '这个节点上还没有代理，点「新建代理」启动一个。'
-      : 'No agents on this node yet. Choose New agent to start one.';
+  String get herdrNoAgents => _zh ? '暂无代理' : 'No agents yet';
   String get herdrNeedsBackend => _zh
-      ? 'herdr 需要桌面或 Android 构建；网页预览显示的是演示数据。'
-      : 'herdr needs the desktop or Android build; the web preview shows demo data.';
+      ? '此版本无法连接 herdr。'
+      : 'This build cannot connect to herdr.';
   String get herdrNeedsNode => _zh
       ? '节点未运行，先登录 tailnet 再连接 herdr。'
       : 'The node is not running; sign in to the tailnet before connecting to herdr.';
@@ -284,8 +283,8 @@ class AppLocalizations implements UiLocalizations {
       ? '找不到节点 $node —— 它在线吗？MagicDNS 开了吗？'
       : "Can't find node $node — is it online and is MagicDNS on?";
   String get herdrErrorTimeout => _zh
-      ? '连接 herdr 超时。请重试，或检查节点的 SSH 连接。'
-      : 'Connecting to herdr timed out. Retry or check SSH on the node.';
+      ? '连接 herdr 超时。请检查 SSH 连接。'
+      : 'Connecting to herdr timed out. Check SSH on the node.';
   String get herdrErrorUnreachable => _zh
       ? '连不上节点的 SSH，检查它是否在线。'
       : 'Could not reach the node over SSH; check that it is online.';

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taildeck_ui/src/backend.dart';
@@ -69,6 +70,70 @@ Future<void> _settle(WidgetTester tester) =>
 
 void main() {
   setUpAll(loadGoldenFonts);
+
+  testWidgets(
+    'relay, direct and idle follow the current target without redialing',
+    (tester) async {
+      final bridge = _Bridge();
+      Map<String, dynamic> status({bool direct = false, bool active = true}) =>
+          {
+            ...FakeBridge.readyStatus,
+            'peers': [
+              {
+                'name': 'bangwu',
+                'ips': ['100.64.0.2'],
+                'online': true,
+                'active': active,
+                'relay': 'tok',
+                if (direct) 'curAddr': '192.0.2.1:41641',
+              },
+            ],
+          };
+      bridge.statusReply = status();
+      bridge.herdrGate = Completer<void>();
+      final backend = failedHerdrBackend(bridge);
+      await _show(tester, backend);
+      expect(
+        find.bySemanticsLabel('This device taildeck, bangwu, Relay · tok'),
+        findsOneWidget,
+      );
+      expect(find.text('Connecting to herdr…'), findsOneWidget);
+      expect(find.text('New agent'), findsNothing);
+      bridge.listGate = Completer<String>();
+      bridge.herdrGate!.complete();
+      await _settle(tester);
+      expect(find.text('Loading agents…'), findsOneWidget);
+      bridge.listGate!.complete('{"agents":[]}');
+      await _settle(tester);
+      expect(find.text('New agent'), findsOneWidget);
+      bridge.statusReply = status(direct: true);
+      await backend.refresh();
+      await _settle(tester);
+      expect(find.text('Direct'), findsOneWidget);
+      expect(find.text('Relay · tok'), findsNothing);
+      bridge.statusReply = status(active: false);
+      await backend.refresh();
+      await _settle(tester);
+      expect(find.text('Direct'), findsNothing);
+      expect(find.text('Relay · tok'), findsNothing);
+      expect(bridge.dials, hasLength(1));
+    },
+  );
+
+  testWidgets('keyboard toggles recovery settings without dialing', (
+    tester,
+  ) async {
+    final bridge = _Bridge()..herdrError = 'connection timed out';
+    final backend = failedHerdrBackend(bridge);
+    await _show(tester, backend);
+    final before = bridge.dials.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _settle(tester);
+    expect(find.text('Hide connection settings'), findsOneWidget);
+    expect(bridge.dials, hasLength(before));
+  });
 
   for (final hasSavedTarget in [false, true]) {
     testWidgets(

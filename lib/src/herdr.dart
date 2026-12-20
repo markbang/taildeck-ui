@@ -642,6 +642,7 @@ class HerdrController extends ChangeNotifier {
       _detail = '';
       _failure = HerdrFailure.none;
       _failureDial = 0;
+      notifyListeners();
       await refresh();
       if (generation != _connectionGeneration) return;
       _waking = false;

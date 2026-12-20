@@ -60,7 +60,8 @@ Pull request 在一个模拟器上跑冷启动、标签页、返回键、Ping �
   Web App Manifest 图标和 `/favicon.ico`，ICO 在 Go 里转成 PNG，SVG 交给 `flutter_svg` 绘制；图标缓存在本机，
   用 ETag 校验，7 天软过期，设置里有开关和「刷新图标」。没有图标时保留首字母
 - **Agents（herdr）** —— Android/Linux 上代理列表、状态和会话记录来自节点上的真实 herdr 服务，走与终端相同的
-  SSH 连接：按工作区分区，状态胶囊（运行中 / 待确认 / 空闲 / 已完成），显示 pane 标题和 `kind · pane`；
+  SSH 连接。有活跃路径时显示本机、直连或中继地区和目标节点，区分正在连接 herdr 和正在读取列表。
+  列表按工作区分组，显示任务、状态和 pane；
   连接卡片会说明 `HERDR_NOT_INSTALLED` / `HERDR_NOT_RUNNING`；聊天页显示会话记录、输入框、重启和 `/model` 切换。
   网页预览仍用演示列表；连接后 “新建代理” 会真正启动代理（`workspace.create` + `agent.start`）
 - **导航与 FlClash 一致** —— 同一套 prism_ui 外壳：`PageView` + `KeepScope`（切页时保留滚动位置并滑动切换），
@@ -106,7 +107,8 @@ lib/src/
 `/?theme=light`、`/?nav=docked`（停靠式底栏替代浮动底栏）、`/?anim=fade`、
 `/?login=1`（登录）、`/?login=waiting`（等待设备批准）、`/?preview=1`（无节点也能看已登录界面）、
 `/?ssh=devbox`（终端）、`/?lang=zh`、
-`/?ssh=demo`（原生 libghostty-vt 演示会话）、`/?favicons=demo`（服务列表里放两个内置图标）、
+`/?ssh=demo`（原生 libghostty-vt 演示会话）、`/?favicons=demo`（两个内置服务图标，网页版默认开启）、
+`/?tab=2&herdr=timeout`（中继下 herdr 超时）、`/?tab=2&herdr=direct`（直连）、
 `/?chat=w1:p1`（原生构建下某个 pane 的聊天页；没有 herdr 连接时显示真实的错误状态）、
 `/?chat=w1:p1&status=working`（同一个聊天页，代理处于工作中，可看到排队提示）、
 `/?chat=w1:p1&queue=第一条|第二条`（预览已在排队的提示词）、`/?motion=off`（预览系统的「减少动态效果」）、`/?slow=6`（放慢所有动画，录制时能落在切换中间）、
